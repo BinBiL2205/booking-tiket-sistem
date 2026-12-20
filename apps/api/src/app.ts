@@ -1,6 +1,8 @@
 import express, { type Request, type Response } from "express";
 import { checkDatabaseConnection } from "./config/db.js";
 import { logger } from "./config/logger.js";
+import { errorHandler } from "./middlewares/error-handler.js";
+import { authRouter } from "./modules/auth/auth.routes.js";
 
 export const app = express();
 
@@ -25,8 +27,12 @@ app.get("/health", async (_req: Request, res: Response) => {
   }
 });
 
+app.use("/api/auth", authRouter);
+
 app.use((_req: Request, res: Response) => {
   res.status(404).json({
     error: "Not Found",
   });
 });
+
+app.use(errorHandler);
