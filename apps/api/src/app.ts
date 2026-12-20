@@ -1,0 +1,32 @@
+import express, { type Request, type Response } from "express";
+import { checkDatabaseConnection } from "./config/db.js";
+import { logger } from "./config/logger.js";
+
+export const app = express();
+
+app.disable("x-powered-by");
+app.use(express.json());
+
+app.get("/health", async (_req: Request, res: Response) => {
+  try {
+    await checkDatabaseConnection();
+    res.status(200).json({
+      status: "ok",
+      database: "connected",
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err) {
+    logger.error({ err }, "Health check failed: database unreachable");
+    res.status(503).json({
+      status: "error",
+      database: "disconnected",
+      timestamp: new Date().toISOString(),
+    });
+  }
+});
+
+app.use((_req: Request, res: Response) => {
+  res.status(404).json({
+    error: "Not Found",
+  });
+});

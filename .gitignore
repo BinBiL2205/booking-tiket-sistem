@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+.env
+.env.local
+.env.*.local
+*.log
+storage/private-pdfs/*
+!storage/private-pdfs/.gitkeep
+.DS_Store
