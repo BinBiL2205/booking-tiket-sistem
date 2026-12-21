@@ -14,6 +14,11 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().min(1).default("1d"),
   PDF_SIGNING_SECRET: z.string().min(32, "PDF_SIGNING_SECRET minimal 32 karakter"),
   PDF_STORAGE_DIR: z.string().min(1).default("./storage/private-pdfs"),
+  MIDTRANS_SERVER_KEY: z.string().min(1).optional(),
+  MIDTRANS_IS_PRODUCTION: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
 });
 
 const parsed = envSchema.safeParse(process.env);

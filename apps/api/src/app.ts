@@ -5,6 +5,7 @@ import { errorHandler } from "./middlewares/error-handler.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { bookingsRouter } from "./modules/bookings/bookings.routes.js";
 import { eventsRouter } from "./modules/events/events.routes.js";
+import { paymentsRouter } from "./modules/payments/payments.routes.js";
 
 export const app = express();
 
@@ -46,6 +47,7 @@ app.get("/health", async (_req: Request, res: Response) => {
 app.use("/api/auth", authRouter);
 app.use("/api/events", eventsRouter);
 app.use("/api/bookings", bookingsRouter);
+app.use("/api/payments", paymentsRouter);
 
 app.use((_req: Request, res: Response) => {
   res.status(404).json({

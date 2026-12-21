@@ -6,12 +6,19 @@ import {
   findTicketTypesByEventId,
   insertEvent,
   insertTicketType,
+  listEventAttendeesByEventId,
+  listEventsForManager,
   listPublishedEvents,
   updateEventById,
   type EventRow,
   type TicketTypeRow,
 } from "./events.repository.js";
-import type { CreateEventInput, CreateTicketTypeInput, UpdateEventInput } from "./events.schema.js";
+import type {
+  CreateEventInput,
+  CreateTicketTypeInput,
+  ListEventsQuery,
+  UpdateEventInput,
+} from "./events.schema.js";
 
 function toEventDto(row: EventRow) {
   return {
@@ -51,9 +58,17 @@ function assertEventOwnership(event: EventRow, user: AuthPayload): void {
   throw new AppError("Forbidden: Anda tidak memiliki akses ke event ini", 403);
 }
 
-export async function getPublishedEvents() {
-  const rows = await listPublishedEvents();
-  return rows.map(toEventDto);
+export async function getPublishedEvents(query: ListEventsQuery) {
+  const { rows, total } = await listPublishedEvents(query);
+  return {
+    events: rows.map(toEventDto),
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / query.limit)),
+    },
+  };
 }
 
 export async function getEventDetail(eventId: string) {
@@ -119,4 +134,33 @@ export async function createTicketType(
 
   const created = await insertTicketType(eventId, input);
   return toTicketTypeDto(created);
+}
+
+export async function getManagedEvents(user: AuthPayload) {
+  const rows = await listEventsForManager({
+    userId: user.sub,
+    isAdmin: user.role === "admin",
+  });
+  return rows.map(toEventDto);
+}
+
+export async function getEventAttendees(user: AuthPayload, eventId: string) {
+  const existing = await findEventById(eventId);
+  if (!existing) {
+    throw new AppError("Event tidak ditemukan", 404);
+  }
+  assertEventOwnership(existing, user);
+
+  const rows = await listEventAttendeesByEventId(eventId);
+  return rows.map((row) => ({
+    bookingId: row.booking_id,
+    bookingCode: row.booking_code,
+    attendeeName: row.attendee_name,
+    attendeeEmail: row.attendee_email,
+    ticketTypeName: row.ticket_type_name,
+    quantity: row.quantity,
+    totalPriceIdr: row.total_price_idr,
+    status: row.status,
+    createdAt: row.created_at,
+  }));
 }

@@ -27,14 +27,50 @@ export interface TicketTypeRow {
   updated_at: Date;
 }
 
-export async function listPublishedEvents(): Promise<EventRow[]> {
+const SORT_CLAUSE_MAP = {
+  starts_at_asc: "starts_at ASC",
+  starts_at_desc: "starts_at DESC",
+  created_at_desc: "created_at DESC",
+} as const;
+
+export async function listPublishedEvents(query: {
+  search?: string | undefined;
+  page: number;
+  limit: number;
+  sort: keyof typeof SORT_CLAUSE_MAP;
+}): Promise<{ rows: EventRow[]; total: number }> {
+  const params: unknown[] = [];
+  const conditions: string[] = ["status = 'published'"];
+
+  if (query.search && query.search.length > 0) {
+    params.push(`%${query.search}%`);
+    const idx = params.length;
+    conditions.push(`(title ILIKE $${idx} OR venue ILIKE $${idx} OR description ILIKE $${idx})`);
+  }
+
+  const whereSql = conditions.join(" AND ");
+  const orderBySql = SORT_CLAUSE_MAP[query.sort];
+
+  const countRes = await pgPool.query<{ total: string }>(
+    `SELECT COUNT(*)::text AS total FROM events WHERE ${whereSql}`,
+    params,
+  );
+  const total = Number(countRes.rows[0]?.total ?? 0);
+
+  const offset = (query.page - 1) * query.limit;
+  params.push(query.limit, offset);
+  const limitIdx = params.length - 1;
+  const offsetIdx = params.length;
+
   const res = await pgPool.query<EventRow>(
     `SELECT id, organizer_id, title, description, venue, starts_at, ends_at, status, created_at, updated_at
      FROM events
-     WHERE status = 'published'
-     ORDER BY starts_at ASC`,
+     WHERE ${whereSql}
+     ORDER BY ${orderBySql}
+     LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
+    params,
   );
-  return res.rows;
+  return { rows: res.rows, total };
 }
 
 export async function findEventById(id: string): Promise<EventRow | null> {
@@ -116,6 +152,59 @@ export async function updateEventById(
 export async function deleteEventById(id: string): Promise<boolean> {
   const res = await pgPool.query(`DELETE FROM events WHERE id = $1`, [id]);
   return (res.rowCount ?? 0) > 0;
+}
+
+export async function listEventsForManager(input: {
+  userId: string;
+  isAdmin: boolean;
+}): Promise<EventRow[]> {
+  const res = input.isAdmin
+    ? await pgPool.query<EventRow>(
+        `SELECT id, organizer_id, title, description, venue, starts_at, ends_at, status, created_at, updated_at
+         FROM events
+         ORDER BY created_at DESC`,
+      )
+    : await pgPool.query<EventRow>(
+        `SELECT id, organizer_id, title, description, venue, starts_at, ends_at, status, created_at, updated_at
+         FROM events
+         WHERE organizer_id = $1
+         ORDER BY created_at DESC`,
+        [input.userId],
+      );
+  return res.rows;
+}
+
+export interface EventAttendeeRow {
+  booking_id: string;
+  booking_code: string;
+  attendee_name: string;
+  attendee_email: string;
+  ticket_type_name: string;
+  quantity: number;
+  total_price_idr: number;
+  status: string;
+  created_at: Date;
+}
+
+export async function listEventAttendeesByEventId(eventId: string): Promise<EventAttendeeRow[]> {
+  const res = await pgPool.query<EventAttendeeRow>(
+    `SELECT b.id AS booking_id,
+            b.booking_code,
+            u.full_name AS attendee_name,
+            u.email AS attendee_email,
+            tt.name AS ticket_type_name,
+            b.quantity,
+            b.total_price_idr,
+            b.status,
+            b.created_at
+     FROM bookings b
+     JOIN users u ON u.id = b.attendee_id
+     JOIN ticket_types tt ON tt.id = b.ticket_type_id
+     WHERE b.event_id = $1
+     ORDER BY b.created_at DESC`,
+    [eventId],
+  );
+  return res.rows;
 }
 
 export async function insertTicketType(

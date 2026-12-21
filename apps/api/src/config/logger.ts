@@ -13,6 +13,7 @@ const loggerOptions: pino.LoggerOptions = {
       "*.accessToken",
       "*.JWT_SECRET",
       "*.PDF_SIGNING_SECRET",
+      "*.MIDTRANS_SERVER_KEY",
     ],
     censor: "[REDACTED]",
   },

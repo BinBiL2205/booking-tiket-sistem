@@ -62,9 +62,36 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
   return res.json() as Promise<T>;
 }
 
+export interface AttendeeItem {
+  bookingId: string;
+  bookingCode: string;
+  attendeeName: string;
+  attendeeEmail: string;
+  ticketTypeName: string;
+  quantity: number;
+  totalPriceIdr: number;
+  status: string;
+  createdAt: string;
+}
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
 export const api = {
   baseUrl: API_BASE,
-  listEvents: () => request<{ events: EventItem[] }>("/api/events"),
+  listEvents: (params?: { search?: string; page?: number; limit?: number; sort?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set("search", params.search);
+    if (params?.page) qs.set("page", String(params.page));
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.sort) qs.set("sort", params.sort);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request<{ events: EventItem[]; pagination: PaginationMeta }>(`/api/events${suffix}`);
+  },
   getEvent: (id: string) => request<{ event: EventDetail }>(`/api/events/${id}`),
   register: (body: { fullName: string; email: string; password: string }) =>
     request<{ user: User; accessToken: string }>("/api/auth/register", {
@@ -96,4 +123,40 @@ export const api = {
       {},
       token,
     ),
+  checkoutPayment: (token: string, bookingId: string) =>
+    request<{ payment: { token: string; redirectUrl: string; expiresAt: string } }>(
+      `/api/payments/bookings/${bookingId}/checkout`,
+      { method: "POST" },
+      token,
+    ),
+  listManagedEvents: (token: string) =>
+    request<{ events: EventItem[] }>("/api/events/manage/mine", {}, token),
+  createEvent: (
+    token: string,
+    body: {
+      title: string;
+      description: string;
+      venue: string;
+      startsAt: string;
+      endsAt: string;
+      status: "draft" | "published" | "cancelled";
+    },
+  ) =>
+    request<{ event: EventItem }>(
+      "/api/events",
+      { method: "POST", body: JSON.stringify(body) },
+      token,
+    ),
+  createTicketType: (
+    token: string,
+    eventId: string,
+    body: { name: string; priceIdr: number; totalQuota: number },
+  ) =>
+    request<{ ticketType: TicketType }>(
+      `/api/events/${eventId}/ticket-types`,
+      { method: "POST", body: JSON.stringify(body) },
+      token,
+    ),
+  listEventAttendees: (token: string, eventId: string) =>
+    request<{ attendees: AttendeeItem[] }>(`/api/events/${eventId}/attendees`, {}, token),
 };

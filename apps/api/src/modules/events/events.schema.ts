@@ -37,6 +37,14 @@ export const createTicketTypeSchema = z.object({
   totalQuota: z.number().int().positive("Kuota total harus lebih dari 0"),
 });
 
+export const listEventsQuerySchema = z.object({
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+  sort: z.enum(["starts_at_asc", "starts_at_desc", "created_at_desc"]).default("starts_at_asc"),
+});
+
+export type ListEventsQuery = z.infer<typeof listEventsQuerySchema>;
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 export type UpdateEventInput = z.infer<typeof updateEventSchema>;
 export type CreateTicketTypeInput = z.infer<typeof createTicketTypeSchema>;
