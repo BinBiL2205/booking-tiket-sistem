@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import type { AuthPayload } from "../../middlewares/auth.js";
 import { AppError } from "../../utils/app-error.js";
 import { generateETicketPdf, resolvePrivatePdfPath } from "../../utils/pdf.js";
@@ -76,7 +77,8 @@ export async function getSignedTicketUrl(user: AuthPayload, bookingId: string) {
   }
 
   let fileName = booking.e_ticket_path;
-  if (!fileName) {
+  const needsGeneration = !fileName || !fs.existsSync(resolvePrivatePdfPath(fileName));
+  if (needsGeneration) {
     fileName = await generateETicketPdf({
       bookingId: booking.id,
       bookingCode: booking.booking_code,

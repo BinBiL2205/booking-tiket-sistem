@@ -141,7 +141,11 @@ export async function getManagedEvents(user: AuthPayload) {
     userId: user.sub,
     isAdmin: user.role === "admin",
   });
-  return rows.map(toEventDto);
+  return rows.map((row) => ({
+    ...toEventDto(row),
+    ticketsSold: row.tickets_sold,
+    revenueIdr: row.revenue_idr,
+  }));
 }
 
 export async function getEventAttendees(user: AuthPayload, eventId: string) {
