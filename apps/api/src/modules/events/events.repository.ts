@@ -1,0 +1,136 @@
+import { pgPool } from "../../config/db.js";
+import type { CreateEventInput, CreateTicketTypeInput, UpdateEventInput } from "./events.schema.js";
+
+export type EventStatus = "draft" | "published" | "cancelled";
+
+export interface EventRow {
+  id: string;
+  organizer_id: string;
+  title: string;
+  description: string;
+  venue: string;
+  starts_at: Date;
+  ends_at: Date;
+  status: EventStatus;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface TicketTypeRow {
+  id: string;
+  event_id: string;
+  name: string;
+  price_idr: number;
+  total_quota: number;
+  available_quota: number;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export async function listPublishedEvents(): Promise<EventRow[]> {
+  const res = await pgPool.query<EventRow>(
+    `SELECT id, organizer_id, title, description, venue, starts_at, ends_at, status, created_at, updated_at
+     FROM events
+     WHERE status = 'published'
+     ORDER BY starts_at ASC`,
+  );
+  return res.rows;
+}
+
+export async function findEventById(id: string): Promise<EventRow | null> {
+  const res = await pgPool.query<EventRow>(
+    `SELECT id, organizer_id, title, description, venue, starts_at, ends_at, status, created_at, updated_at
+     FROM events
+     WHERE id = $1
+     LIMIT 1`,
+    [id],
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function findTicketTypesByEventId(eventId: string): Promise<TicketTypeRow[]> {
+  const res = await pgPool.query<TicketTypeRow>(
+    `SELECT id, event_id, name, price_idr, total_quota, available_quota, created_at, updated_at
+     FROM ticket_types
+     WHERE event_id = $1
+     ORDER BY price_idr ASC`,
+    [eventId],
+  );
+  return res.rows;
+}
+
+export async function insertEvent(
+  organizerId: string,
+  input: CreateEventInput,
+): Promise<EventRow> {
+  const res = await pgPool.query<EventRow>(
+    `INSERT INTO events (organizer_id, title, description, venue, starts_at, ends_at, status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING id, organizer_id, title, description, venue, starts_at, ends_at, status, created_at, updated_at`,
+    [
+      organizerId,
+      input.title,
+      input.description,
+      input.venue,
+      input.startsAt,
+      input.endsAt,
+      input.status,
+    ],
+  );
+  const row = res.rows[0];
+  if (!row) {
+    throw new Error("Failed to insert event");
+  }
+  return row;
+}
+
+export async function updateEventById(
+  id: string,
+  input: UpdateEventInput,
+): Promise<EventRow | null> {
+  const res = await pgPool.query<EventRow>(
+    `UPDATE events
+     SET
+       title = COALESCE($2, title),
+       description = COALESCE($3, description),
+       venue = COALESCE($4, venue),
+       starts_at = COALESCE($5, starts_at),
+       ends_at = COALESCE($6, ends_at),
+       status = COALESCE($7, status),
+       updated_at = NOW()
+     WHERE id = $1
+     RETURNING id, organizer_id, title, description, venue, starts_at, ends_at, status, created_at, updated_at`,
+    [
+      id,
+      input.title ?? null,
+      input.description ?? null,
+      input.venue ?? null,
+      input.startsAt ?? null,
+      input.endsAt ?? null,
+      input.status ?? null,
+    ],
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function deleteEventById(id: string): Promise<boolean> {
+  const res = await pgPool.query(`DELETE FROM events WHERE id = $1`, [id]);
+  return (res.rowCount ?? 0) > 0;
+}
+
+export async function insertTicketType(
+  eventId: string,
+  input: CreateTicketTypeInput,
+): Promise<TicketTypeRow> {
+  const res = await pgPool.query<TicketTypeRow>(
+    `INSERT INTO ticket_types (event_id, name, price_idr, total_quota, available_quota)
+     VALUES ($1, $2, $3, $4, $4)
+     RETURNING id, event_id, name, price_idr, total_quota, available_quota, created_at, updated_at`,
+    [eventId, input.name, input.priceIdr, input.totalQuota],
+  );
+  const row = res.rows[0];
+  if (!row) {
+    throw new Error("Failed to insert ticket type");
+  }
+  return row;
+}

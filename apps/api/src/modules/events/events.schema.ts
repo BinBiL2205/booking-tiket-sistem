@@ -1,0 +1,42 @@
+import { z } from "zod";
+
+export const eventIdParamSchema = z.object({
+  id: z.string().uuid("ID event harus berupa UUID yang valid"),
+});
+
+export const createEventSchema = z
+  .object({
+    title: z.string().trim().min(3, "Judul minimal 3 karakter").max(180),
+    description: z.string().trim().min(10, "Deskripsi minimal 10 karakter"),
+    venue: z.string().trim().min(3, "Venue minimal 3 karakter").max(255),
+    startsAt: z.string().datetime({ offset: true }),
+    endsAt: z.string().datetime({ offset: true }),
+    status: z.enum(["draft", "published", "cancelled"]).default("draft"),
+  })
+  .refine((data) => new Date(data.endsAt) > new Date(data.startsAt), {
+    message: "endsAt harus lebih besar dari startsAt",
+    path: ["endsAt"],
+  });
+
+export const updateEventSchema = z
+  .object({
+    title: z.string().trim().min(3).max(180).optional(),
+    description: z.string().trim().min(10).optional(),
+    venue: z.string().trim().min(3).max(255).optional(),
+    startsAt: z.string().datetime({ offset: true }).optional(),
+    endsAt: z.string().datetime({ offset: true }).optional(),
+    status: z.enum(["draft", "published", "cancelled"]).optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "Minimal satu field harus diubah",
+  });
+
+export const createTicketTypeSchema = z.object({
+  name: z.string().trim().min(2, "Nama tiket minimal 2 karakter").max(100),
+  priceIdr: z.number().int().min(0, "Harga tidak boleh negatif"),
+  totalQuota: z.number().int().positive("Kuota total harus lebih dari 0"),
+});
+
+export type CreateEventInput = z.infer<typeof createEventSchema>;
+export type UpdateEventInput = z.infer<typeof updateEventSchema>;
+export type CreateTicketTypeInput = z.infer<typeof createTicketTypeSchema>;

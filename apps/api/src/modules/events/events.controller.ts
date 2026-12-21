@@ -1,0 +1,65 @@
+import type { Request, Response } from "express";
+import { AppError } from "../../utils/app-error.js";
+import {
+  createEventSchema,
+  createTicketTypeSchema,
+  eventIdParamSchema,
+  updateEventSchema,
+} from "./events.schema.js";
+import {
+  createEvent,
+  createTicketType,
+  deleteEvent,
+  getEventDetail,
+  getPublishedEvents,
+  updateEvent,
+} from "./events.service.js";
+
+export async function listEventsController(_req: Request, res: Response): Promise<void> {
+  const events = await getPublishedEvents();
+  res.status(200).json({ events });
+}
+
+export async function getEventController(req: Request, res: Response): Promise<void> {
+  const { id } = eventIdParamSchema.parse(req.params);
+  const event = await getEventDetail(id);
+  res.status(200).json({ event });
+}
+
+export async function createEventController(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    throw new AppError("Unauthorized", 401);
+  }
+  const input = createEventSchema.parse(req.body);
+  const event = await createEvent(req.user, input);
+  res.status(201).json({ event });
+}
+
+export async function updateEventController(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    throw new AppError("Unauthorized", 401);
+  }
+  const { id } = eventIdParamSchema.parse(req.params);
+  const input = updateEventSchema.parse(req.body);
+  const event = await updateEvent(req.user, id, input);
+  res.status(200).json({ event });
+}
+
+export async function deleteEventController(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    throw new AppError("Unauthorized", 401);
+  }
+  const { id } = eventIdParamSchema.parse(req.params);
+  await deleteEvent(req.user, id);
+  res.status(204).send();
+}
+
+export async function createTicketTypeController(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    throw new AppError("Unauthorized", 401);
+  }
+  const { id } = eventIdParamSchema.parse(req.params);
+  const input = createTicketTypeSchema.parse(req.body);
+  const ticketType = await createTicketType(req.user, id, input);
+  res.status(201).json({ ticketType });
+}
