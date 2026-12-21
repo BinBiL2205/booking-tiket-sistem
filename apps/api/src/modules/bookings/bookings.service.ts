@@ -76,6 +76,13 @@ export async function getSignedTicketUrl(user: AuthPayload, bookingId: string) {
     throw new AppError("Forbidden: Anda tidak memiliki akses ke e-tiket ini", 403);
   }
 
+  if (booking.status !== "confirmed") {
+    throw new AppError(
+      "Pembayaran belum selesai. Selesaikan pembayaran terlebih dahulu untuk mengunduh e-tiket.",
+      409,
+    );
+  }
+
   let fileName = booking.e_ticket_path;
   const needsGeneration = !fileName || !fs.existsSync(resolvePrivatePdfPath(fileName));
   if (needsGeneration) {

@@ -272,8 +272,8 @@ export default function App() {
       setError("Minimal pemesanan adalah 1 tiket.");
       return;
     }
-    if (next > 10) {
-      setError("Maksimal pemesanan 10 tiket per transaksi.");
+    if (next > 5) {
+      setError("Maksimal pemesanan 5 tiket per transaksi.");
       return;
     }
     if (next > maxQuota) {
@@ -297,8 +297,8 @@ export default function App() {
       return;
     }
     const quantity = quantities[ticketTypeId] ?? 1;
-    if (quantity < 1 || quantity > 10) {
-      setError("Jumlah tiket harus antara 1 sampai 10 per transaksi.");
+    if (quantity < 1 || quantity > 5) {
+      setError("Jumlah tiket harus antara 1 sampai 5 per transaksi.");
       return;
     }
     if (quantity > maxQuota) {
@@ -833,17 +833,17 @@ export default function App() {
               <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
                 <h2 className="text-lg font-bold text-slate-900">Pilihan Tiket & Checkout</h2>
                 <p className="text-xs text-slate-500">
-                  Pilih jumlah (1–10 tiket), pesan, dan bayar langsung di sini tanpa pindah halaman.
+                  Pilih jumlah (1–5 tiket), pesan, dan selesaikan pembayaran untuk membuka e-tiket.
                 </p>
 
                 {recentBooking && (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm">
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
                     <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-bold text-emerald-700">
+                      <span className="font-mono text-xs font-bold text-amber-800">
                         {recentBooking.bookingCode}
                       </span>
-                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                        TERPESAN
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                        MENUNGGU PEMBAYARAN
                       </span>
                     </div>
                     <p className="mt-1.5 font-semibold text-slate-900">
@@ -851,6 +851,9 @@ export default function App() {
                     </p>
                     <p className="text-xs text-slate-600">
                       Total: <strong>{formatRupiah(recentBooking.totalPriceIdr)}</strong>
+                    </p>
+                    <p className="mt-1.5 text-[11px] text-amber-800">
+                      Selesaikan pembayaran via Midtrans agar e-tiket PDF dapat diunduh di tab Tiket Saya.
                     </p>
                     <div className="mt-3 flex flex-col gap-2">
                       <button
@@ -860,14 +863,6 @@ export default function App() {
                       >
                         <CreditCard className="h-3.5 w-3.5" />
                         Bayar Sekarang (Midtrans)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadTicket(recentBooking.id)}
-                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-indigo-600 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        Unduh E-Tiket PDF
                       </button>
                     </div>
                   </div>
@@ -1023,22 +1018,26 @@ export default function App() {
 
                     {b.status !== "cancelled" && b.status !== "expired" && (
                       <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-                        <button
-                          type="button"
-                          onClick={() => handlePay(b.id)}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-                        >
-                          <CreditCard className="h-3.5 w-3.5" />
-                          Bayar (Midtrans)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDownloadTicket(b.id)}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          E-Tiket PDF
-                        </button>
+                        {b.status === "pending_payment" && (
+                          <button
+                            type="button"
+                            onClick={() => handlePay(b.id)}
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                          >
+                            <CreditCard className="h-3.5 w-3.5" />
+                            Bayar (Midtrans)
+                          </button>
+                        )}
+                        {b.status === "confirmed" && (
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadTicket(b.id)}
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            E-Tiket PDF
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleCancel(b.id)}

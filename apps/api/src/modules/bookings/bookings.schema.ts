@@ -10,7 +10,7 @@ export const createBookingSchema = z.object({
     .number()
     .int("Quantity harus berupa bilangan bulat")
     .min(1, "Minimal memesan 1 tiket")
-    .max(10, "Maksimal memesan 10 tiket per transaksi"),
+    .max(5, "Maksimal memesan 5 tiket per transaksi"),
 });
 
 export const ticketDownloadQuerySchema = z.object({

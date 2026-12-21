@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { pgPool } from "../../config/db.js";
 import { AppError } from "../../utils/app-error.js";
 
-export type BookingStatus = "confirmed" | "cancelled";
+export type BookingStatus = "pending_payment" | "confirmed" | "cancelled" | "expired";
 
 export interface BookingRow {
   id: string;
@@ -85,7 +85,7 @@ export async function createBookingWithLock(input: {
          booking_code, event_id, ticket_type_id, attendee_id,
          quantity, unit_price_idr, total_price_idr, status
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'confirmed')
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending_payment')
        RETURNING id, booking_code, event_id, ticket_type_id, attendee_id,
                  quantity, unit_price_idr, total_price_idr, status,
                  e_ticket_path, cancelled_at, created_at, updated_at`,
