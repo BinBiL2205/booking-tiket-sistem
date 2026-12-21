@@ -1,0 +1,99 @@
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:4000";
+
+export interface User {
+  id: string;
+  fullName: string;
+  email: string;
+  role: "admin" | "organizer" | "attendee";
+}
+
+export interface EventItem {
+  id: string;
+  title: string;
+  description: string;
+  venue: string;
+  startsAt: string;
+  endsAt: string;
+  status: string;
+}
+
+export interface TicketType {
+  id: string;
+  name: string;
+  priceIdr: number;
+  totalQuota: number;
+  availableQuota: number;
+}
+
+export interface EventDetail extends EventItem {
+  ticketTypes: TicketType[];
+}
+
+export interface BookingItem {
+  id: string;
+  bookingCode: string;
+  eventTitle: string;
+  eventVenue: string;
+  ticketTypeName: string;
+  quantity: number;
+  totalPriceIdr: number;
+  status: "confirmed" | "cancelled";
+  createdAt: string;
+}
+
+async function request<T>(path: string, options: RequestInit = {}, token?: string | null): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+  });
+
+  if (!res.ok) {
+    const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(errBody.error ?? `Request gagal (${res.status})`);
+  }
+
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  baseUrl: API_BASE,
+  listEvents: () => request<{ events: EventItem[] }>("/api/events"),
+  getEvent: (id: string) => request<{ event: EventDetail }>(`/api/events/${id}`),
+  register: (body: { fullName: string; email: string; password: string }) =>
+    request<{ user: User; accessToken: string }>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  login: (body: { email: string; password: string }) =>
+    request<{ user: User; accessToken: string }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  me: (token: string) => request<{ user: User }>("/api/auth/me", {}, token),
+  createBooking: (token: string, body: { ticketTypeId: string; quantity: number }) =>
+    request<{ booking: BookingItem }>(
+      "/api/bookings",
+      { method: "POST", body: JSON.stringify(body) },
+      token,
+    ),
+  myBookings: (token: string) => request<{ bookings: BookingItem[] }>("/api/bookings/me", {}, token),
+  cancelBooking: (token: string, bookingId: string) =>
+    request<{ booking: BookingItem }>(
+      `/api/bookings/${bookingId}/cancel`,
+      { method: "POST" },
+      token,
+    ),
+  getTicketUrl: (token: string, bookingId: string) =>
+    request<{ downloadUrl: string; expiresAt: string }>(
+      `/api/bookings/${bookingId}/ticket-url`,
+      {},
+      token,
+    ),
+};
