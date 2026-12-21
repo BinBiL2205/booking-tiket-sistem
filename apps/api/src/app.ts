@@ -9,6 +9,20 @@ import { eventsRouter } from "./modules/events/events.routes.js";
 export const app = express();
 
 app.disable("x-powered-by");
+
+// Lightweight CORS middleware for local dev & deployed frontend
+const allowedOrigin = process.env.CORS_ORIGIN ?? "http://localhost:5173";
+app.use((req: Request, res: Response, next) => {
+  res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
+  if (req.method === "OPTIONS") {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
+
 app.use(express.json());
 
 app.get("/health", async (_req: Request, res: Response) => {
