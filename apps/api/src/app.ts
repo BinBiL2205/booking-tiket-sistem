@@ -3,6 +3,7 @@ import { checkDatabaseConnection } from "./config/db.js";
 import { logger } from "./config/logger.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { bookingsRouter } from "./modules/bookings/bookings.routes.js";
 import { eventsRouter } from "./modules/events/events.routes.js";
 
 export const app = express();
@@ -30,6 +31,7 @@ app.get("/health", async (_req: Request, res: Response) => {
 
 app.use("/api/auth", authRouter);
 app.use("/api/events", eventsRouter);
+app.use("/api/bookings", bookingsRouter);
 
 app.use((_req: Request, res: Response) => {
   res.status(404).json({

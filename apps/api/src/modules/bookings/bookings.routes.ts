@@ -1,0 +1,13 @@
+import { Router } from "express";
+import { requireAuth } from "../../middlewares/auth.js";
+import {
+  cancelBookingController,
+  createBookingController,
+  getMyBookingsController,
+} from "./bookings.controller.js";
+
+export const bookingsRouter = Router();
+
+bookingsRouter.post("/", requireAuth, createBookingController);
+bookingsRouter.get("/me", requireAuth, getMyBookingsController);
+bookingsRouter.post("/:id/cancel", requireAuth, cancelBookingController);
