@@ -13,4 +13,9 @@ export const createBookingSchema = z.object({
     .max(10, "Maksimal memesan 10 tiket per transaksi"),
 });
 
+export const ticketDownloadQuerySchema = z.object({
+  exp: z.coerce.number().int().positive("Parameter exp tidak valid"),
+  sig: z.string().min(1, "Parameter sig wajib diisi"),
+});
+
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;

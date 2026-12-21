@@ -195,3 +195,37 @@ export async function listBookingsByAttendee(attendeeId: string): Promise<Bookin
   );
   return res.rows;
 }
+
+export interface BookingDetailRow extends BookingListRow {
+  attendee_email: string;
+}
+
+export async function findBookingDetailById(bookingId: string): Promise<BookingDetailRow | null> {
+  const res = await pgPool.query<BookingDetailRow>(
+    `SELECT b.id, b.booking_code, b.event_id, b.ticket_type_id, b.attendee_id,
+            b.quantity, b.unit_price_idr, b.total_price_idr, b.status,
+            b.e_ticket_path, b.cancelled_at, b.created_at, b.updated_at,
+            e.title AS event_title, e.venue AS event_venue, e.starts_at AS event_starts_at,
+            tt.name AS ticket_type_name, u.email AS attendee_email
+     FROM bookings b
+     JOIN events e ON e.id = b.event_id
+     JOIN ticket_types tt ON tt.id = b.ticket_type_id
+     JOIN users u ON u.id = b.attendee_id
+     WHERE b.id = $1
+     LIMIT 1`,
+    [bookingId],
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function updateBookingETicketPath(
+  bookingId: string,
+  filePath: string,
+): Promise<void> {
+  await pgPool.query(
+    `UPDATE bookings
+     SET e_ticket_path = $2, updated_at = NOW()
+     WHERE id = $1`,
+    [bookingId, filePath],
+  );
+}
