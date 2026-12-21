@@ -154,6 +154,59 @@ export async function deleteEventById(id: string): Promise<boolean> {
   return (res.rowCount ?? 0) > 0;
 }
 
+export async function listEventsForManager(input: {
+  userId: string;
+  isAdmin: boolean;
+}): Promise<EventRow[]> {
+  const res = input.isAdmin
+    ? await pgPool.query<EventRow>(
+        `SELECT id, organizer_id, title, description, venue, starts_at, ends_at, status, created_at, updated_at
+         FROM events
+         ORDER BY created_at DESC`,
+      )
+    : await pgPool.query<EventRow>(
+        `SELECT id, organizer_id, title, description, venue, starts_at, ends_at, status, created_at, updated_at
+         FROM events
+         WHERE organizer_id = $1
+         ORDER BY created_at DESC`,
+        [input.userId],
+      );
+  return res.rows;
+}
+
+export interface EventAttendeeRow {
+  booking_id: string;
+  booking_code: string;
+  attendee_name: string;
+  attendee_email: string;
+  ticket_type_name: string;
+  quantity: number;
+  total_price_idr: number;
+  status: string;
+  created_at: Date;
+}
+
+export async function listEventAttendeesByEventId(eventId: string): Promise<EventAttendeeRow[]> {
+  const res = await pgPool.query<EventAttendeeRow>(
+    `SELECT b.id AS booking_id,
+            b.booking_code,
+            u.full_name AS attendee_name,
+            u.email AS attendee_email,
+            tt.name AS ticket_type_name,
+            b.quantity,
+            b.total_price_idr,
+            b.status,
+            b.created_at
+     FROM bookings b
+     JOIN users u ON u.id = b.attendee_id
+     JOIN ticket_types tt ON tt.id = b.ticket_type_id
+     WHERE b.event_id = $1
+     ORDER BY b.created_at DESC`,
+    [eventId],
+  );
+  return res.rows;
+}
+
 export async function insertTicketType(
   eventId: string,
   input: CreateTicketTypeInput,

@@ -62,6 +62,18 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
   return res.json() as Promise<T>;
 }
 
+export interface AttendeeItem {
+  bookingId: string;
+  bookingCode: string;
+  attendeeName: string;
+  attendeeEmail: string;
+  ticketTypeName: string;
+  quantity: number;
+  totalPriceIdr: number;
+  status: string;
+  createdAt: string;
+}
+
 export interface PaginationMeta {
   page: number;
   limit: number;
@@ -111,4 +123,40 @@ export const api = {
       {},
       token,
     ),
+  checkoutPayment: (token: string, bookingId: string) =>
+    request<{ payment: { token: string; redirectUrl: string; expiresAt: string } }>(
+      `/api/payments/bookings/${bookingId}/checkout`,
+      { method: "POST" },
+      token,
+    ),
+  listManagedEvents: (token: string) =>
+    request<{ events: EventItem[] }>("/api/events/manage/mine", {}, token),
+  createEvent: (
+    token: string,
+    body: {
+      title: string;
+      description: string;
+      venue: string;
+      startsAt: string;
+      endsAt: string;
+      status: "draft" | "published" | "cancelled";
+    },
+  ) =>
+    request<{ event: EventItem }>(
+      "/api/events",
+      { method: "POST", body: JSON.stringify(body) },
+      token,
+    ),
+  createTicketType: (
+    token: string,
+    eventId: string,
+    body: { name: string; priceIdr: number; totalQuota: number },
+  ) =>
+    request<{ ticketType: TicketType }>(
+      `/api/events/${eventId}/ticket-types`,
+      { method: "POST", body: JSON.stringify(body) },
+      token,
+    ),
+  listEventAttendees: (token: string, eventId: string) =>
+    request<{ attendees: AttendeeItem[] }>(`/api/events/${eventId}/attendees`, {}, token),
 };

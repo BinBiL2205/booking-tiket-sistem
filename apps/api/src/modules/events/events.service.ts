@@ -6,6 +6,8 @@ import {
   findTicketTypesByEventId,
   insertEvent,
   insertTicketType,
+  listEventAttendeesByEventId,
+  listEventsForManager,
   listPublishedEvents,
   updateEventById,
   type EventRow,
@@ -132,4 +134,33 @@ export async function createTicketType(
 
   const created = await insertTicketType(eventId, input);
   return toTicketTypeDto(created);
+}
+
+export async function getManagedEvents(user: AuthPayload) {
+  const rows = await listEventsForManager({
+    userId: user.sub,
+    isAdmin: user.role === "admin",
+  });
+  return rows.map(toEventDto);
+}
+
+export async function getEventAttendees(user: AuthPayload, eventId: string) {
+  const existing = await findEventById(eventId);
+  if (!existing) {
+    throw new AppError("Event tidak ditemukan", 404);
+  }
+  assertEventOwnership(existing, user);
+
+  const rows = await listEventAttendeesByEventId(eventId);
+  return rows.map((row) => ({
+    bookingId: row.booking_id,
+    bookingCode: row.booking_code,
+    attendeeName: row.attendee_name,
+    attendeeEmail: row.attendee_email,
+    ticketTypeName: row.ticket_type_name,
+    quantity: row.quantity,
+    totalPriceIdr: row.total_price_idr,
+    status: row.status,
+    createdAt: row.created_at,
+  }));
 }

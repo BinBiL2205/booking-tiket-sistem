@@ -1,7 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type BookingItem, type EventDetail, type EventItem, type User } from "./api/client.ts";
+import {
+  api,
+  type AttendeeItem,
+  type BookingItem,
+  type EventDetail,
+  type EventItem,
+  type PaginationMeta,
+  type User,
+} from "./api/client.ts";
 
-type View = "events" | "bookings" | "auth";
+type View = "events" | "bookings" | "dashboard" | "auth";
 
 function formatRupiah(amount: number) {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR" }).format(amount);
@@ -12,8 +20,18 @@ export default function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem("token"));
   const [user, setUser] = useState<User | null>(null);
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta>({
+    page: 1,
+    limit: 6,
+    total: 0,
+    totalPages: 1,
+  });
+  const [search, setSearch] = useState("");
   const [selectedEvent, setSelectedEvent] = useState<EventDetail | null>(null);
   const [bookings, setBookings] = useState<BookingItem[]>([]);
+  const [managedEvents, setManagedEvents] = useState<EventItem[]>([]);
+  const [attendees, setAttendees] = useState<AttendeeItem[]>([]);
+  const [attendeeEventTitle, setAttendeeEventTitle] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,11 +40,37 @@ export default function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
+  // Create Event form state
+  const [evTitle, setEvTitle] = useState("");
+  const [evVenue, setEvVenue] = useState("");
+  const [evDescription, setEvDescription] = useState("");
+  const [evStartsAt, setEvStartsAt] = useState("");
+  const [evEndsAt, setEvEndsAt] = useState("");
+  const [evStatus, setEvStatus] = useState<"draft" | "published">("published");
+
+  // Add Ticket Type form state
+  const [ticketEventId, setTicketEventId] = useState("");
+  const [ticketName, setTicketName] = useState("");
+  const [ticketPrice, setTicketPrice] = useState("100000");
+  const [ticketQuota, setTicketQuota] = useState("20");
+
+  async function fetchEvents(page = 1, searchQuery = search) {
+    setError(null);
+    try {
+      const res = await api.listEvents({
+        page,
+        limit: 6,
+        search: searchQuery.trim() || undefined,
+      });
+      setEvents(res.events);
+      setPagination(res.pagination);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal memuat event");
+    }
+  }
+
   useEffect(() => {
-    api
-      .listEvents()
-      .then((res) => setEvents(res.events))
-      .catch((err: Error) => setError(err.message));
+    void fetchEvents(1, "");
   }, []);
 
   useEffect(() => {
@@ -69,6 +113,23 @@ export default function App() {
     }
   }
 
+  async function loadDashboard() {
+    if (!token) {
+      setView("auth");
+      return;
+    }
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await api.listManagedEvents(token);
+      setManagedEvents(res.events);
+      setTicketEventId((prev) => prev || res.events[0]?.id || "");
+      setView("dashboard");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal memuat dashboard organizer");
+    }
+  }
+
   async function handleAuth(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -98,12 +159,23 @@ export default function App() {
     setMessage(null);
     try {
       await api.createBooking(token, { ticketTypeId, quantity: 1 });
-      setMessage("Tiket berhasil dipesan! Cek tab Tiket Saya untuk mengunduh e-tiket.");
+      setMessage("Tiket berhasil dipesan! Cek tab Tiket Saya untuk bayar atau unduh e-tiket.");
       if (selectedEvent) {
         await openEvent(selectedEvent.id);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memesan tiket");
+    }
+  }
+
+  async function handlePay(bookingId: string) {
+    if (!token) return;
+    setError(null);
+    try {
+      const res = await api.checkoutPayment(token, bookingId);
+      window.open(res.payment.redirectUrl, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal membuka pembayaran Midtrans");
     }
   }
 
@@ -131,13 +203,75 @@ export default function App() {
     }
   }
 
+  async function handleCreateEvent(e: FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setError(null);
+    setMessage(null);
+    try {
+      await api.createEvent(token, {
+        title: evTitle,
+        venue: evVenue,
+        description: evDescription,
+        startsAt: new Date(evStartsAt).toISOString(),
+        endsAt: new Date(evEndsAt).toISOString(),
+        status: evStatus,
+      });
+      setEvTitle("");
+      setEvVenue("");
+      setEvDescription("");
+      setEvStartsAt("");
+      setEvEndsAt("");
+      setMessage("Event berhasil dibuat!");
+      await loadDashboard();
+      await fetchEvents(1, search);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal membuat event");
+    }
+  }
+
+  async function handleAddTicketType(e: FormEvent) {
+    e.preventDefault();
+    if (!token || !ticketEventId) return;
+    setError(null);
+    setMessage(null);
+    try {
+      await api.createTicketType(token, ticketEventId, {
+        name: ticketName,
+        priceIdr: Number(ticketPrice),
+        totalQuota: Number(ticketQuota),
+      });
+      setTicketName("");
+      setMessage("Jenis tiket berhasil ditambahkan!");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menambah jenis tiket");
+    }
+  }
+
+  async function handleViewAttendees(ev: EventItem) {
+    if (!token) return;
+    setError(null);
+    try {
+      const res = await api.listEventAttendees(token, ev.id);
+      setAttendees(res.attendees);
+      setAttendeeEventTitle(ev.title);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal memuat daftar peserta");
+    }
+  }
+
   function handleLogout() {
     localStorage.removeItem("token");
     setToken(null);
     setUser(null);
     setBookings([]);
+    setManagedEvents([]);
+    setAttendees([]);
+    setAttendeeEventTitle(null);
     setView("events");
   }
+
+  const canManage = user?.role === "organizer" || user?.role === "admin";
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -153,7 +287,7 @@ export default function App() {
           >
             EventTiket
           </button>
-          <nav className="flex items-center gap-3 text-sm">
+          <nav className="flex items-center gap-2 text-sm">
             <button
               type="button"
               onClick={() => {
@@ -171,6 +305,15 @@ export default function App() {
             >
               Tiket Saya
             </button>
+            {canManage && (
+              <button
+                type="button"
+                onClick={loadDashboard}
+                className="rounded px-3 py-1.5 font-medium text-indigo-700 hover:bg-indigo-50"
+              >
+                Dashboard
+              </button>
+            )}
             {user ? (
               <div className="flex items-center gap-2">
                 <span className="hidden rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 sm:inline">
@@ -270,31 +413,80 @@ export default function App() {
 
         {view === "events" && !selectedEvent && (
           <div>
-            <h1 className="mb-6 text-2xl font-bold">Katalog Event & Workshop</h1>
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+              <h1 className="text-2xl font-bold">Katalog Event & Workshop</h1>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void fetchEvents(1, search);
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  placeholder="Cari event atau lokasi..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+                >
+                  Cari
+                </button>
+              </form>
+            </div>
             {events.length === 0 ? (
-              <p className="text-sm text-slate-500">Belum ada event yang dipublikasikan.</p>
+              <p className="text-sm text-slate-500">Belum ada event yang cocok.</p>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {events.map((ev) => (
-                  <div
-                    key={ev.id}
-                    className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-                  >
-                    <div>
-                      <h2 className="text-lg font-semibold text-slate-900">{ev.title}</h2>
-                      <p className="mt-1 text-sm text-slate-500">{ev.venue}</p>
-                      <p className="mt-2 line-clamp-2 text-sm text-slate-600">{ev.description}</p>
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {events.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+                    >
+                      <div>
+                        <h2 className="text-lg font-semibold text-slate-900">{ev.title}</h2>
+                        <p className="mt-1 text-sm text-slate-500">{ev.venue}</p>
+                        <p className="mt-2 line-clamp-2 text-sm text-slate-600">
+                          {ev.description}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openEvent(ev.id)}
+                        className="mt-4 w-fit rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+                      >
+                        Lihat Tiket
+                      </button>
                     </div>
+                  ))}
+                </div>
+                <div className="mt-6 flex items-center justify-between text-sm text-slate-600">
+                  <span>
+                    Halaman {pagination.page} dari {pagination.totalPages} ({pagination.total} event)
+                  </span>
+                  <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => openEvent(ev.id)}
-                      className="mt-4 w-fit rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+                      disabled={pagination.page <= 1}
+                      onClick={() => fetchEvents(pagination.page - 1, search)}
+                      className="rounded border border-slate-300 bg-white px-3 py-1.5 font-medium disabled:opacity-50"
                     >
-                      Lihat Tiket
+                      Sebelumnya
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pagination.page >= pagination.totalPages}
+                      onClick={() => fetchEvents(pagination.page + 1, search)}
+                      className="rounded border border-slate-300 bg-white px-3 py-1.5 font-medium disabled:opacity-50"
+                    >
+                      Berikutnya
                     </button>
                   </div>
-                ))}
-              </div>
+                </div>
+              </>
             )}
           </div>
         )}
@@ -365,9 +557,16 @@ export default function App() {
                         {b.ticketTypeName} × {b.quantity} · {formatRupiah(b.totalPriceIdr)}
                       </p>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       {b.status === "confirmed" && (
                         <>
+                          <button
+                            type="button"
+                            onClick={() => handlePay(b.id)}
+                            className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+                          >
+                            Bayar (Midtrans)
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleDownloadTicket(b.id)}
@@ -387,6 +586,198 @@ export default function App() {
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {view === "dashboard" && canManage && (
+          <div className="space-y-8">
+            <h1 className="text-2xl font-bold">
+              Dashboard {user?.role === "admin" ? "Admin" : "Organizer"}
+            </h1>
+
+            <div className="grid gap-6 md:grid-cols-2">
+              <form
+                onSubmit={handleCreateEvent}
+                className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+              >
+                <h2 className="text-lg font-semibold">Buat Event Baru</h2>
+                <input
+                  required
+                  placeholder="Judul Event"
+                  value={evTitle}
+                  onChange={(e) => setEvTitle(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+                <input
+                  required
+                  placeholder="Lokasi / Venue"
+                  value={evVenue}
+                  onChange={(e) => setEvVenue(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+                <textarea
+                  required
+                  placeholder="Deskripsi Event (min. 10 karakter)"
+                  value={evDescription}
+                  onChange={(e) => setEvDescription(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-1 block text-xs text-slate-500">Mulai</label>
+                    <input
+                      required
+                      type="datetime-local"
+                      value={evStartsAt}
+                      onChange={(e) => setEvStartsAt(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-slate-500">Selesai</label>
+                    <input
+                      required
+                      type="datetime-local"
+                      value={evEndsAt}
+                      onChange={(e) => setEvEndsAt(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                    />
+                  </div>
+                </div>
+                <select
+                  value={evStatus}
+                  onChange={(e) => setEvStatus(e.target.value as "draft" | "published")}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="published">Published</option>
+                  <option value="draft">Draft</option>
+                </select>
+                <button
+                  type="submit"
+                  className="w-full rounded-lg bg-indigo-600 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+                >
+                  Simpan Event
+                </button>
+              </form>
+
+              <form
+                onSubmit={handleAddTicketType}
+                className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+              >
+                <h2 className="text-lg font-semibold">Tambah Jenis Tiket</h2>
+                <select
+                  required
+                  value={ticketEventId}
+                  onChange={(e) => setTicketEventId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  {managedEvents.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.title}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  required
+                  placeholder="Nama Tiket (mis. Early Bird / VIP)"
+                  value={ticketName}
+                  onChange={(e) => setTicketName(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-1 block text-xs text-slate-500">Harga (IDR)</label>
+                    <input
+                      required
+                      type="number"
+                      min={0}
+                      value={ticketPrice}
+                      onChange={(e) => setTicketPrice(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-slate-500">Kuota Total</label>
+                    <input
+                      required
+                      type="number"
+                      min={1}
+                      value={ticketQuota}
+                      onChange={(e) => setTicketQuota(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  className="w-full rounded-lg bg-emerald-600 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                >
+                  Tambah Tiket
+                </button>
+              </form>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="mb-3 text-lg font-semibold">Daftar Event yang Dikelola</h2>
+              <div className="space-y-2">
+                {managedEvents.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3"
+                  >
+                    <div>
+                      <p className="font-semibold text-slate-900">{ev.title}</p>
+                      <p className="text-xs text-slate-500">
+                        {ev.venue} · {ev.status}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleViewAttendees(ev)}
+                      className="rounded border border-indigo-300 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+                    >
+                      Lihat Peserta
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {attendeeEventTitle && (
+              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h2 className="mb-3 text-lg font-semibold">Peserta: {attendeeEventTitle}</h2>
+                {attendees.length === 0 ? (
+                  <p className="text-sm text-slate-500">Belum ada peserta pada event ini.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                          <th className="py-2 pr-3">Kode</th>
+                          <th className="py-2 pr-3">Nama</th>
+                          <th className="py-2 pr-3">Email</th>
+                          <th className="py-2 pr-3">Tiket</th>
+                          <th className="py-2 pr-3">Qty</th>
+                          <th className="py-2">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {attendees.map((a) => (
+                          <tr key={a.bookingId} className="border-b border-slate-100">
+                            <td className="py-2 pr-3 font-mono text-xs">{a.bookingCode}</td>
+                            <td className="py-2 pr-3">{a.attendeeName}</td>
+                            <td className="py-2 pr-3 text-slate-600">{a.attendeeEmail}</td>
+                            <td className="py-2 pr-3">{a.ticketTypeName}</td>
+                            <td className="py-2 pr-3">{a.quantity}</td>
+                            <td className="py-2 uppercase text-xs font-semibold">{a.status}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             )}
           </div>
