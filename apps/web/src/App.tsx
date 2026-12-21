@@ -42,6 +42,32 @@ function formatRupiah(amount: number) {
   }).format(amount);
 }
 
+function parseIndonesianPrice(raw: string): { ok: true; value: number } | { ok: false; error: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: false, error: "Harga tiket wajib diisi." };
+  }
+  if (trimmed.includes(",")) {
+    return {
+      ok: false,
+      error: "Nominal harga tidak boleh menggunakan koma (,). Gunakan angka bulat atau titik ribuan yang tepat (contoh: 100000 atau 100.000).",
+    };
+  }
+  if (trimmed.includes(".")) {
+    if (!/^\d{1,3}(\.\d{3})+$/.test(trimmed)) {
+      return {
+        ok: false,
+        error: "Format titik pada harga tidak tepat. Gunakan pemisah 3 digit ribuan (contoh: 100.000 atau 1.500.000).",
+      };
+    }
+    return { ok: true, value: Number(trimmed.replace(/\./g, "")) };
+  }
+  if (!/^\d+$/.test(trimmed)) {
+    return { ok: false, error: "Nominal harga hanya boleh berisi angka." };
+  }
+  return { ok: true, value: Number(trimmed) };
+}
+
 function formatDate(iso: string) {
   return new Intl.DateTimeFormat("id-ID", {
     dateStyle: "medium",
@@ -367,14 +393,22 @@ export default function App() {
     if (!token || !ticketEventId) return;
     setError(null);
     setMessage(null);
+
+    const parsedPrice = parseIndonesianPrice(ticketPrice);
+    if (!parsedPrice.ok) {
+      setError(parsedPrice.error);
+      return;
+    }
+
     try {
       await api.createTicketType(token, ticketEventId, {
         name: ticketName,
-        priceIdr: Number(ticketPrice),
+        priceIdr: parsedPrice.value,
         totalQuota: Number(ticketQuota),
       });
       setTicketName("");
       setMessage("Jenis tiket & kuota berhasil ditambahkan!");
+      showToast(`Tiket "${ticketName}" (${formatRupiah(parsedPrice.value)}) ditambahkan`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal menambah jenis tiket");
     }
@@ -1158,8 +1192,9 @@ export default function App() {
                     </label>
                     <input
                       required
-                      type="number"
-                      min={0}
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Contoh: 150000 atau 150.000"
                       value={ticketPrice}
                       onChange={(e) => setTicketPrice(e.target.value)}
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
