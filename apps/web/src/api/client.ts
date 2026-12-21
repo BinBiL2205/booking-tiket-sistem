@@ -29,15 +29,21 @@ export interface EventDetail extends EventItem {
   ticketTypes: TicketType[];
 }
 
+export interface ManagedEventItem extends EventItem {
+  ticketsSold: number;
+  revenueIdr: number;
+}
+
 export interface BookingItem {
   id: string;
   bookingCode: string;
   eventTitle: string;
   eventVenue: string;
+  eventStartsAt?: string;
   ticketTypeName: string;
   quantity: number;
   totalPriceIdr: number;
-  status: "confirmed" | "cancelled";
+  status: "pending_payment" | "confirmed" | "cancelled" | "expired";
   createdAt: string;
 }
 
@@ -130,7 +136,23 @@ export const api = {
       token,
     ),
   listManagedEvents: (token: string) =>
-    request<{ events: EventItem[] }>("/api/events/manage/mine", {}, token),
+    request<{ events: ManagedEventItem[] }>("/api/events/manage/mine", {}, token),
+  updateEventStatus: (token: string, eventId: string, status: "draft" | "published" | "cancelled") =>
+    request<{ event: EventItem }>(
+      `/api/events/${eventId}`,
+      { method: "PATCH", body: JSON.stringify({ status }) },
+      token,
+    ),
+  deleteEvent: async (token: string, eventId: string) => {
+    const res = await fetch(`${API_BASE}/api/events/${eventId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(errBody.error ?? `Gagal menghapus event (${res.status})`);
+    }
+  },
   createEvent: (
     token: string,
     body: {

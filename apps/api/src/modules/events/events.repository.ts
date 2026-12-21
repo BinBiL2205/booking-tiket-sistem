@@ -154,21 +154,34 @@ export async function deleteEventById(id: string): Promise<boolean> {
   return (res.rowCount ?? 0) > 0;
 }
 
+export interface ManagedEventRow extends EventRow {
+  tickets_sold: number;
+  revenue_idr: number;
+}
+
 export async function listEventsForManager(input: {
   userId: string;
   isAdmin: boolean;
-}): Promise<EventRow[]> {
+}): Promise<ManagedEventRow[]> {
+  const baseSelect = `
+    SELECT e.id, e.organizer_id, e.title, e.description, e.venue,
+           e.starts_at, e.ends_at, e.status, e.created_at, e.updated_at,
+           COALESCE(SUM(CASE WHEN b.status = 'confirmed' THEN b.quantity ELSE 0 END), 0)::int AS tickets_sold,
+           COALESCE(SUM(CASE WHEN b.status = 'confirmed' THEN b.total_price_idr ELSE 0 END), 0)::int AS revenue_idr
+    FROM events e
+    LEFT JOIN bookings b ON b.event_id = e.id`;
+
   const res = input.isAdmin
-    ? await pgPool.query<EventRow>(
-        `SELECT id, organizer_id, title, description, venue, starts_at, ends_at, status, created_at, updated_at
-         FROM events
-         ORDER BY created_at DESC`,
+    ? await pgPool.query<ManagedEventRow>(
+        `${baseSelect}
+         GROUP BY e.id
+         ORDER BY e.created_at DESC`,
       )
-    : await pgPool.query<EventRow>(
-        `SELECT id, organizer_id, title, description, venue, starts_at, ends_at, status, created_at, updated_at
-         FROM events
-         WHERE organizer_id = $1
-         ORDER BY created_at DESC`,
+    : await pgPool.query<ManagedEventRow>(
+        `${baseSelect}
+         WHERE e.organizer_id = $1
+         GROUP BY e.id
+         ORDER BY e.created_at DESC`,
         [input.userId],
       );
   return res.rows;
