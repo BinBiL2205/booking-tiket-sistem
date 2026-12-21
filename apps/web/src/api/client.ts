@@ -62,9 +62,24 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
   return res.json() as Promise<T>;
 }
 
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
 export const api = {
   baseUrl: API_BASE,
-  listEvents: () => request<{ events: EventItem[] }>("/api/events"),
+  listEvents: (params?: { search?: string; page?: number; limit?: number; sort?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set("search", params.search);
+    if (params?.page) qs.set("page", String(params.page));
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.sort) qs.set("sort", params.sort);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request<{ events: EventItem[]; pagination: PaginationMeta }>(`/api/events${suffix}`);
+  },
   getEvent: (id: string) => request<{ event: EventDetail }>(`/api/events/${id}`),
   register: (body: { fullName: string; email: string; password: string }) =>
     request<{ user: User; accessToken: string }>("/api/auth/register", {

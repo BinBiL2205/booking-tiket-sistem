@@ -4,6 +4,7 @@ import {
   createEventSchema,
   createTicketTypeSchema,
   eventIdParamSchema,
+  listEventsQuerySchema,
   updateEventSchema,
 } from "./events.schema.js";
 import {
@@ -15,9 +16,10 @@ import {
   updateEvent,
 } from "./events.service.js";
 
-export async function listEventsController(_req: Request, res: Response): Promise<void> {
-  const events = await getPublishedEvents();
-  res.status(200).json({ events });
+export async function listEventsController(req: Request, res: Response): Promise<void> {
+  const query = listEventsQuerySchema.parse(req.query);
+  const result = await getPublishedEvents(query);
+  res.status(200).json(result);
 }
 
 export async function getEventController(req: Request, res: Response): Promise<void> {

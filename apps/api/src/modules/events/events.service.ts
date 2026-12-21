@@ -11,7 +11,12 @@ import {
   type EventRow,
   type TicketTypeRow,
 } from "./events.repository.js";
-import type { CreateEventInput, CreateTicketTypeInput, UpdateEventInput } from "./events.schema.js";
+import type {
+  CreateEventInput,
+  CreateTicketTypeInput,
+  ListEventsQuery,
+  UpdateEventInput,
+} from "./events.schema.js";
 
 function toEventDto(row: EventRow) {
   return {
@@ -51,9 +56,17 @@ function assertEventOwnership(event: EventRow, user: AuthPayload): void {
   throw new AppError("Forbidden: Anda tidak memiliki akses ke event ini", 403);
 }
 
-export async function getPublishedEvents() {
-  const rows = await listPublishedEvents();
-  return rows.map(toEventDto);
+export async function getPublishedEvents(query: ListEventsQuery) {
+  const { rows, total } = await listPublishedEvents(query);
+  return {
+    events: rows.map(toEventDto),
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / query.limit)),
+    },
+  };
 }
 
 export async function getEventDetail(eventId: string) {
