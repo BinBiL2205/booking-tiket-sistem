@@ -11,10 +11,18 @@ export const app = express();
 
 app.disable("x-powered-by");
 
-// Lightweight CORS middleware for local dev & deployed frontend
-const allowedOrigin = process.env.CORS_ORIGIN ?? "http://localhost:5173";
+// Lightweight CORS middleware supporting comma-separated origins in CORS_ORIGIN
+const allowedOrigins = (process.env.CORS_ORIGIN ?? "http://localhost:5173")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 app.use((req: Request, res: Response, next) => {
-  res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+  }
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
   if (req.method === "OPTIONS") {
