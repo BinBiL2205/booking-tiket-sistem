@@ -29,7 +29,14 @@ Platform booking & tiket event/workshop end-to-end bergaya *Simplified Enterpris
   - `apps/web`: React 19, Vite 6, TypeScript, Tailwind CSS v4.
 - **Layered Architecture (`apps/api/src/`):**
   `routes` → `middlewares` (auth, rbac, error-handler) → `controllers` → `services` → `repositories` (raw SQL)
-- **Payment Gateway:** Midtrans Snap Sandbox + webhook SHA-512 signature verification & idempotency (`payment_events`).
+- **Modular Frontend (`apps/web/src/`):**
+  `context/AppContext.tsx` (global state & auth routing guard) → `pages/` (`EventsPage`, `EventCheckoutPage`, `MyTicketsPage`, `DashboardPage`, `AuthPage`) → `components/ui/` (`Button`, `Card`) → `utils/formatters.ts`.
+- **Payment Gateway:** Midtrans Snap Sandbox + webhook SHA-512 signature verification & idempotency (`payment_events`) + auto-confirm tiket gratis (`Rp 0`).
+- **Fitur Utama Terbaru:**
+  - Alur checkout 4 langkah (Detail Event → Data Pemesan → Pembayaran 15 menit + promo + auto-polling → E-Ticket QR & PDF).
+  - Halaman **Tiket Saya** dengan filter status (`Semua`, `Belum Bayar`, `Berhasil`, `Gagal / Batal`), modal detail pemesanan, dan aturan hilang otomatis setelah 24 jam untuk pesanan belum dibayar.
+  - Dashboard Organizer/Admin dengan KPI, manajemen event (status `draft`/`published`/`cancelled`/`archived`, banner URL), kuota tiket, dan daftar peserta.
+- **Panduan Belajar Konsep Utama:** Lihat [LEARNING_GUIDE.md](./LEARNING_GUIDE.md) untuk penjelasan mendalam arsitektur dan konsep penting proyek ini.
 - **Infra & CI:** Docker multi-stage (`apps/api/Dockerfile`), `docker-compose.yml` (profile `full`), GitHub Actions CI (`typecheck` & `build`), Neon PostgreSQL, Railway, Vercel.
 
 ---
