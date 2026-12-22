@@ -151,19 +151,8 @@ export async function handleMidtransWebhook(payload: MidtransWebhookPayload) {
   const serverKey = requireMidtransServerKey();
 
   if (!verifyMidtransSignature(payload, serverKey)) {
-    throw new AppError(
-      JSON.stringify({
-        msg: "Forbidden: signature webhook Midtrans tidak valid",
-        key_length: serverKey.length,
-        key_prefix: serverKey.slice(0, 14),
-        key_suffix: serverKey.slice(-4),
-        gross_amount: payload.gross_amount,
-        gross_amount_type: typeof payload.gross_amount,
-        received_sig: payload.signature_key,
-      }),
-      403
-    );
-  }
+  throw new AppError("Forbidden: signature webhook Midtrans tidak valid", 403);
+}
 
   const targetStatus = mapMidtransStatus(payload.transaction_status, payload.fraud_status);
   const idempotencyKey = `${payload.order_id}:${payload.transaction_id ?? payload.status_code}:${payload.transaction_status}`;
