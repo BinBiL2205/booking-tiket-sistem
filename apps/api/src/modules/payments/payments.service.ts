@@ -75,6 +75,29 @@ export async function createPaymentCheckout(user: AuthPayload, bookingId: string
     throw new AppError("Booking sudah dibatalkan", 409);
   }
 
+  // Tiket gratis (Rp 0) langsung dikonfirmasi tanpa memanggil Midtrans
+  if (booking.total_price_idr <= 0) {
+    await processPaymentWebhookAtomic({
+      payload: {
+        order_id: booking.booking_code,
+        status_code: "200",
+        gross_amount: "0",
+        signature_key: "free-ticket",
+        transaction_status: "settlement",
+        fraud_status: "accept",
+        transaction_id: `FREE-${booking.booking_code}`,
+      },
+      idempotencyKey: `free-${booking.booking_code}`,
+      targetStatus: "confirmed",
+    });
+    return {
+      bookingId: booking.id,
+      bookingCode: booking.booking_code,
+      status: "confirmed",
+      redirectUrl: null,
+    };
+  }
+
   const snapBaseUrl = env.MIDTRANS_IS_PRODUCTION
     ? "https://app.midtrans.com"
     : "https://app.sandbox.midtrans.com";

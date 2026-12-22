@@ -402,6 +402,18 @@ export default function App() {
     setError(null);
     try {
       const res = await api.checkoutPayment(token, bookingId);
+      if (!res.payment.redirectUrl) {
+        const bookingsRes = await api.myBookings(token);
+        setBookings(bookingsRes.bookings);
+        setRecentBooking((prev) =>
+          prev && prev.id === bookingId ? { ...prev, status: "confirmed" } : prev,
+        );
+        setSelectedEvent(null);
+        setView("bookings");
+        setMessage("Tiket gratis berhasil dikonfirmasi! E-tiket Anda siap diunduh.");
+        showToast("Tiket gratis berhasil dikonfirmasi!");
+        return;
+      }
       window.open(res.payment.redirectUrl, "_blank", "noopener,noreferrer");
       showToast("Selesaikan pembayaran di tab Midtrans. Status akan diperbarui otomatis.");
 
