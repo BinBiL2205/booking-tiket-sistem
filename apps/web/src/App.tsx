@@ -403,6 +403,49 @@ export default function App() {
     try {
       const res = await api.checkoutPayment(token, bookingId);
       window.open(res.payment.redirectUrl, "_blank", "noopener,noreferrer");
+      showToast("Selesaikan pembayaran di tab Midtrans. Status akan diperbarui otomatis.");
+
+      let attempts = 0;
+      const maxAttempts = 40;
+      let stopped = false;
+
+      const checkConfirmed = async () => {
+        if (stopped) return;
+        attempts += 1;
+        try {
+          const bookingsRes = await api.myBookings(token);
+          const updated = bookingsRes.bookings.find((b) => b.id === bookingId);
+          if (updated?.status === "confirmed") {
+            stopped = true;
+            window.clearInterval(intervalId);
+            window.removeEventListener("focus", onFocus);
+            setBookings(bookingsRes.bookings);
+            setRecentBooking((prev) =>
+              prev && prev.id === bookingId ? { ...prev, status: "confirmed" } : prev,
+            );
+            setSelectedEvent(null);
+            setView("bookings");
+            setMessage("Pembayaran Midtrans berhasil! E-tiket Anda siap diunduh di halaman Tiket Saya.");
+            showToast("Pembayaran berhasil! E-tiket siap diunduh.");
+            return;
+          }
+        } catch {
+          // ignore transient polling errors
+        }
+        if (attempts >= maxAttempts) {
+          stopped = true;
+          window.clearInterval(intervalId);
+          window.removeEventListener("focus", onFocus);
+        }
+      };
+
+      const onFocus = () => {
+        void checkConfirmed();
+      };
+      window.addEventListener("focus", onFocus);
+      const intervalId = window.setInterval(() => {
+        void checkConfirmed();
+      }, 3000);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal membuka pembayaran Midtrans");
     }
