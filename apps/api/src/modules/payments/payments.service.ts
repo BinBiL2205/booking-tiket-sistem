@@ -149,10 +149,11 @@ export async function createPaymentCheckout(user: AuthPayload, bookingId: string
 
 export async function handleMidtransWebhook(payload: MidtransWebhookPayload) {
   const serverKey = requireMidtransServerKey();
+  const webhookKey = env.MIDTRANS_WEBHOOK_KEY || serverKey;
 
-  if (!verifyMidtransSignature(payload, serverKey)) {
-  throw new AppError("Forbidden: signature webhook Midtrans tidak valid", 403);
-}
+  if (!verifyMidtransSignature(payload, webhookKey)) {
+    throw new AppError("Forbidden: signature webhook Midtrans tidak valid", 403);
+  }
 
   const targetStatus = mapMidtransStatus(payload.transaction_status, payload.fraud_status);
   const idempotencyKey = `${payload.order_id}:${payload.transaction_id ?? payload.status_code}:${payload.transaction_status}`;
