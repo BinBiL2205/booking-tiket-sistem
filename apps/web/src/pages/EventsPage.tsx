@@ -322,7 +322,15 @@ export function EventsPage({
                       >
                         <div className="relative aspect-video w-full overflow-hidden bg-[#E2E6ED]">
                           <img
-                            src="https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=800&q=80"
+                            src={(() => {
+                              try {
+                                const raw = localStorage.getItem("event_banner_map");
+                                const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+                                return map[ev.title] || "https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=800&q=80";
+                              } catch {
+                                return "https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=800&q=80";
+                              }
+                            })()}
                             alt={ev.title}
                             className="h-full w-full object-cover"
                           />

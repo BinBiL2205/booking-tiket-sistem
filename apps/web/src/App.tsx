@@ -177,6 +177,24 @@ export default function App() {
   // showToast is provided by AppContext
 
   useEffect(() => {
+    if ((view === "bookings" || view === "dashboard") && !token) {
+      setView("auth");
+    } else if (view === "dashboard" && user && !canManage) {
+      setView("events");
+    }
+  }, [view, token, user, canManage, setView]);
+
+  useEffect(() => {
+    if (!token) {
+      setBookings([]);
+      setManagedEvents([]);
+      setAttendees([]);
+      setSelectedEvent(null);
+      setRecentBooking(null);
+    }
+  }, [token]);
+
+  useEffect(() => {
     if (checkoutStep !== "payment" || countdownSec <= 0) return;
     const timer = window.setInterval(() => {
       setCountdownSec((prev) => (prev > 0 ? prev - 1 : 0));

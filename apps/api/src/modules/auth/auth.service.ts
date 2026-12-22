@@ -32,7 +32,7 @@ function toPublicUser(row: PublicUserRow) {
 export async function registerUser(input: RegisterInput) {
   const existing = await findUserByEmail(input.email);
   if (existing) {
-    throw new AppError("Email sudah terdaftar", 409);
+    throw new AppError("Email sudah terdaftar. Silakan masuk dengan akun Anda.", 409);
   }
 
   const passwordHash = await bcrypt.hash(input.password, SALT_ROUNDS);
@@ -58,12 +58,12 @@ export async function registerUser(input: RegisterInput) {
 export async function loginUser(input: LoginInput) {
   const user = await findUserByEmail(input.email);
   if (!user) {
-    throw new AppError("Email atau password salah", 401);
+    throw new AppError("Akun belum terdaftar. Silakan daftar terlebih dahulu.", 404);
   }
 
   const isPasswordValid = await bcrypt.compare(input.password, user.password_hash);
   if (!isPasswordValid) {
-    throw new AppError("Email atau password salah", 401);
+    throw new AppError("Email atau password salah.", 401);
   }
 
   const accessToken = signAccessToken({

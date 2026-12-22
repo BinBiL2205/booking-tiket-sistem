@@ -1,5 +1,5 @@
 import { CalendarDays, Ticket, Trash2, TrendingUp, Users } from "lucide-react";
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import type { AttendeeItem, ManagedEventItem, User } from "../api/client.ts";
 import { formatDate, formatRupiah, statusBadgeClass } from "../utils/formatters.ts";
 
@@ -70,6 +70,23 @@ export function DashboardPage({
   handleToggleStatus,
   handleDeleteEvent,
 }: DashboardPageProps) {
+  const [evBannerUrl, setEvBannerUrl] = useState("");
+
+  const onSubmitCreateEvent = async (e: FormEvent) => {
+    if (evTitle.trim() && evBannerUrl.trim()) {
+      try {
+        const raw = localStorage.getItem("event_banner_map");
+        const map: Record<string, string> = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+        map[evTitle.trim()] = evBannerUrl.trim();
+        localStorage.setItem("event_banner_map", JSON.stringify(map));
+      } catch {
+        // ignore storage errors
+      }
+    }
+    await handleCreateEvent(e);
+    setEvBannerUrl("");
+  };
+
   return (
           <div className="space-y-6">
             <div>
@@ -110,7 +127,7 @@ export function DashboardPage({
 
             <div className="grid gap-6 md:grid-cols-2">
               <form
-                onSubmit={handleCreateEvent}
+                onSubmit={onSubmitCreateEvent}
                 className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
               >
                 <h2 className="text-base font-bold text-slate-900">Buat Event Baru</h2>
@@ -128,6 +145,22 @@ export function DashboardPage({
                   onChange={(e) => setEvVenue(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
+                <div>
+                  <input
+                    type="url"
+                    placeholder="URL Gambar / Banner Event (opsional)"
+                    value={evBannerUrl}
+                    onChange={(e) => setEvBannerUrl(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                  {evBannerUrl.trim() && (
+                    <img
+                      src={evBannerUrl}
+                      alt="Preview banner event"
+                      className="mt-2 h-28 w-full rounded-lg border border-slate-200 object-cover"
+                    />
+                  )}
+                </div>
                 <textarea
                   required
                   rows={3}

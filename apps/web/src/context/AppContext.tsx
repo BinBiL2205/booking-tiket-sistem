@@ -31,7 +31,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(() =>
-    localStorage.getItem("ticketing_token"),
+    localStorage.getItem("token"),
   );
   const [user, setUser] = useState<User | null>(null);
   const [view, setView] = useState<AppView>("events");
@@ -47,10 +47,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
-    localStorage.removeItem("ticketing_token");
+    localStorage.removeItem("token");
     setToken(null);
     setUser(null);
-    setView("events");
+    setMessage(null);
+    setError(null);
+    setView("auth");
   }, []);
 
   useEffect(() => {
@@ -62,9 +64,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .me(token)
       .then((res) => setUser(res.user))
       .catch(() => {
-        localStorage.removeItem("ticketing_token");
+        localStorage.removeItem("token");
         setToken(null);
         setUser(null);
+        setView("auth");
       });
   }, [token]);
 
