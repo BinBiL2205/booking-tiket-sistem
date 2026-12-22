@@ -157,7 +157,6 @@ export async function handleMidtransWebhook(payload: MidtransWebhookPayload) {
       gross_amount: payload.gross_amount,
       gross_amount_type: typeof payload.gross_amount,
       received_sig: payload.signature_key,
-      expected_sig: computeMidtransSignature(payload, serverKey), // opsional jika fungsinya tersedia di scope ini
       key_length: serverKey.length,
       key_prefix: serverKey.slice(0, 14),
       key_suffix: serverKey.slice(-4),
