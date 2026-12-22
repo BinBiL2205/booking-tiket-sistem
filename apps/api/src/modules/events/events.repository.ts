@@ -1,5 +1,6 @@
 import { pgPool } from "../../config/db.js";
 import type { CreateEventInput, CreateTicketTypeInput, UpdateEventInput } from "./events.schema.js";
+import { AppError } from "../../utils/app-error.js";
 
 export type EventStatus = "draft" | "published" | "cancelled";
 
@@ -149,9 +150,23 @@ export async function updateEventById(
   return res.rows[0] ?? null;
 }
 
-export async function deleteEventById(id: string): Promise<boolean> {
-  const res = await pgPool.query(`DELETE FROM events WHERE id = $1`, [id]);
-  return (res.rowCount ?? 0) > 0;
+export async function deleteEventById(eventId: string) {
+  try {
+    const result = await pgPool.query(
+      `DELETE FROM events WHERE id = $1 RETURNING id`,
+      [eventId],
+    );
+    return result.rows[0] ?? null;
+  } catch (err: unknown) {
+    const pgErr = err as { code?: string };
+    if (pgErr?.code === "23001" || pgErr?.code === "23503") {
+      throw new AppError(
+        "Event tidak dapat dihapus karena sudah memiliki riwayat booking. Ubah status event menjadi archived atau cancelled sebagai gantinya.",
+        409,
+      );
+    }
+    throw err;
+  }
 }
 
 export interface ManagedEventRow extends EventRow {
