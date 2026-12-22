@@ -2,12 +2,15 @@ import {
   AlertCircle,
   ArrowLeft,
   CalendarDays,
+  CalendarPlus,
   CheckCircle2,
+  ChevronRight,
   CircleUserRound,
   CreditCard,
   Download,
   Drama,
   Heart,
+  Landmark,
   LayoutDashboard,
   LogIn,
   LogOut,
@@ -16,13 +19,17 @@ import {
   Music,
   Plus,
   Presentation,
+  QrCode,
   Search,
+  Share2,
   SlidersHorizontal,
   Ticket,
+  Timer,
   Trash2,
   TrendingUp,
   Trophy,
   Users,
+  Wallet,
   XCircle,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -38,6 +45,8 @@ import {
 } from "./api/client.ts";
 
 type View = "events" | "bookings" | "dashboard" | "auth";
+type CheckoutStep = "detail" | "buyer" | "payment" | "eticket";
+type PaymentMethod = "qris" | "va" | "ewallet" | "card";
 type SortOption = "starts_at_asc" | "starts_at_desc" | "created_at_desc";
 
 function formatRupiah(amount: number) {
@@ -112,13 +121,26 @@ export default function App() {
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const [sort, setSort] = useState<SortOption>("starts_at_asc");
   const [selectedEvent, setSelectedEvent] = useState<EventDetail | null>(null);
+  const [checkoutStep, setCheckoutStep] = useState<CheckoutStep>("detail");
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [buyerName, setBuyerName] = useState("");
+  const [buyerEmail, setBuyerEmail] = useState("");
+  const [buyerPhone, setBuyerPhone] = useState("");
+  const [buyerErrors, setBuyerErrors] = useState<{ name?: string; email?: string; phone?: string }>({});
+  const [sameAsAccount, setSameAsAccount] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("qris");
+  const [promoCode, setPromoCode] = useState("");
+  const [promoDiscount, setPromoDiscount] = useState(0);
+  const [countdownSec, setCountdownSec] = useState(15 * 60);
+  const [isPaying, setIsPaying] = useState(false);
   const [recentBooking, setRecentBooking] = useState<{
     id: string;
     bookingCode: string;
     ticketName: string;
     quantity: number;
     totalPriceIdr: number;
+    status: "pending_payment" | "confirmed";
   } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [bookings, setBookings] = useState<BookingItem[]>([]);
@@ -192,18 +214,42 @@ export default function App() {
     }, 2500);
   }
 
+  useEffect(() => {
+    if (checkoutStep !== "payment" || countdownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setCountdownSec((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [checkoutStep, countdownSec]);
+
+  function formatCountdown(sec: number) {
+    const m = Math.floor(sec / 60)
+      .toString()
+      .padStart(2, "0");
+    const s = (sec % 60).toString().padStart(2, "0");
+    return `${m}:${s}`;
+  }
+
   async function openEvent(id: string) {
     setError(null);
     setMessage(null);
     setRecentBooking(null);
+    setCheckoutStep("detail");
+    setPromoCode("");
+    setPromoDiscount(0);
     setLoading(true);
     try {
       const res = await api.getEvent(id);
       setSelectedEvent(res.event);
       const initialQty: Record<string, number> = {};
+      let firstAvailable: string | null = null;
       for (const tt of res.event.ticketTypes) {
         initialQty[tt.id] = 1;
+        if (!firstAvailable && tt.availableQuota > 0) {
+          firstAvailable = tt.id;
+        }
       }
+      setSelectedTicketId(firstAvailable);
       setQuantities(initialQty);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memuat event");
@@ -303,17 +349,18 @@ export default function App() {
   ) {
     if (!token) {
       setView("auth");
-      setError("Silakan masuk terlebih dahulu untuk memesan tiket.");
-      return;
+      setError("Silakan masuk terlebih dahulu untuk melanjutkan pemesanan.");
+      return false;
     }
     const quantity = quantities[ticketTypeId] ?? 1;
     if (quantity < 1 || quantity > 5) {
       setError("Jumlah tiket harus antara 1 sampai 5 per transaksi.");
-      return;
+      return false;
     }
     if (quantity > maxQuota) {
-      setError(`Kuota tidak mencukupi (tersisa ${maxQuota} tiket).`);
-      return;
+      setError(`Stok habis atau tidak mencukupi (tersisa ${maxQuota} tiket).`);
+      setCheckoutStep("detail");
+      return false;
     }
 
     setError(null);
@@ -327,12 +374,46 @@ export default function App() {
         ticketName: ticketNameLabel,
         quantity,
         totalPriceIdr: unitPrice * quantity,
+        status: "pending_payment",
       });
+      setCountdownSec(15 * 60);
       showToast(`Pesanan ${created.bookingCode} berhasil dibuat!`);
       const detail = await api.getEvent(selectedEvent!.id);
       setSelectedEvent(detail.event);
+      return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal memesan tiket");
+      setError(err instanceof Error ? err.message : "Stok habis atau gagal memesan tiket.");
+      setCheckoutStep("detail");
+      return false;
+    }
+  }
+
+  function handleApplyPromo() {
+    if (!promoCode.trim()) return;
+    if (promoCode.trim().toUpperCase() === "HEMAT10") {
+      setPromoDiscount(10000);
+      showToast("Kode promo HEMAT10 diterapkan (-Rp10.000)");
+    } else {
+      setPromoDiscount(0);
+      setError("Kode promo tidak valid atau sudah kedaluwarsa.");
+    }
+  }
+
+  async function handleCheckPaymentStatus() {
+    if (!token || !recentBooking) return;
+    setError(null);
+    try {
+      const res = await api.myBookings(token);
+      const found = res.bookings.find((b) => b.id === recentBooking.id);
+      if (found && found.status === "confirmed") {
+        setRecentBooking({ ...recentBooking, status: "confirmed" });
+        setCheckoutStep("eticket");
+        showToast("Pembayaran terkonfirmasi! E-ticket siap diunduh.");
+      } else {
+        showToast("Pembayaran masih tertunda. Selesaikan di halaman Midtrans.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal mengecek status pembayaran");
     }
   }
 
@@ -1009,173 +1090,671 @@ export default function App() {
           </div>
         )}
 
-        {/* EVENT DETAIL & QUANTITY CHECKOUT */}
-        {view === "events" && selectedEvent && (
-          <div className="space-y-5">
-            <button
-              type="button"
-              onClick={() => setSelectedEvent(null)}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 hover:underline"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Kembali ke Katalog
-            </button>
+        {/* EVENT DETAIL & 4-STEP CHECKOUT FLOW */}
+        {view === "events" && selectedEvent && (() => {
+          const activeTicket =
+            selectedEvent.ticketTypes.find((t) => t.id === selectedTicketId) ??
+            selectedEvent.ticketTypes[0] ??
+            null;
+          const activeQty = activeTicket ? (quantities[activeTicket.id] ?? 1) : 1;
+          const ticketSubtotal = activeTicket ? activeTicket.priceIdr * activeQty : 0;
+          const serviceFee = ticketSubtotal > 0 ? 5000 : 0;
+          const grandTotal = Math.max(0, ticketSubtotal + serviceFee - promoDiscount);
 
-            <div className="grid gap-6 lg:grid-cols-3">
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-                  <CalendarDays className="h-3.5 w-3.5" />
-                  {formatDate(selectedEvent.startsAt)} — {formatDate(selectedEvent.endsAt)}
-                </span>
-                <h1 className="mt-3 text-2xl font-bold text-slate-900">{selectedEvent.title}</h1>
-                <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-slate-500">
-                  <MapPin className="h-4 w-4 text-indigo-500" />
-                  {selectedEvent.venue}
-                </p>
-                <div className="mt-5 border-t border-slate-100 pt-5">
-                  <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-                    Tentang Event
-                  </h2>
-                  <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-700">
-                    {selectedEvent.description}
-                  </p>
-                </div>
+          return (
+            <div className="space-y-6 pb-20 lg:pb-0">
+              {/* Breadcrumb */}
+              <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-[#5A6577]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedEvent(null);
+                    setCheckoutStep("detail");
+                  }}
+                  className="hover:text-[#1746A2]"
+                >
+                  Beranda
+                </button>
+                <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() => setCheckoutStep("detail")}
+                  className="hover:text-[#1746A2]"
+                >
+                  Event
+                </button>
+                <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span className="truncate font-semibold text-[#17202E]">{selectedEvent.title}</span>
+              </nav>
+
+              {/* Stepper */}
+              <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-[#E2E6ED] bg-white px-4 py-3 text-xs font-semibold">
+                {(
+                  [
+                    { key: "detail", label: "1. Detail event" },
+                    { key: "buyer", label: "2. Data pemesan" },
+                    { key: "payment", label: "3. Pembayaran" },
+                    { key: "eticket", label: "4. E-ticket" },
+                  ] as const
+                ).map((s, idx) => (
+                  <div key={s.key} className="flex items-center gap-2">
+                    <span
+                      className={`rounded-full px-3 py-1 ${
+                        checkoutStep === s.key
+                          ? "bg-[#E8EEFA] text-[#1746A2]"
+                          : "text-[#5A6577]"
+                      }`}
+                    >
+                      {s.label}
+                    </span>
+                    {idx < 3 && (
+                      <ChevronRight size={14} strokeWidth={1.75} className="text-[#E2E6ED]" aria-hidden="true" />
+                    )}
+                  </div>
+                ))}
               </div>
 
-              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-                <h2 className="text-lg font-bold text-slate-900">Pilihan Tiket & Checkout</h2>
-                <p className="text-xs text-slate-500">
-                  Pilih jumlah (1–5 tiket), pesan, dan selesaikan pembayaran untuk membuka e-tiket.
-                </p>
+              {/* STEP 1: DETAIL EVENT */}
+              {checkoutStep === "detail" && (
+                <>
+                  {selectedEvent.status === "cancelled" && (
+                    <div className="rounded-[12px] border border-[#B42318]/30 bg-[#B42318]/10 px-4 py-3 text-sm font-semibold text-[#B42318]">
+                      Event ini telah dibatalkan oleh penyelenggara.
+                    </div>
+                  )}
 
-                {recentBooking && (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-bold text-amber-800">
-                        {recentBooking.bookingCode}
-                      </span>
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                        MENUNGGU PEMBAYARAN
-                      </span>
-                    </div>
-                    <p className="mt-1.5 font-semibold text-slate-900">
-                      {recentBooking.ticketName} × {recentBooking.quantity}
-                    </p>
-                    <p className="text-xs text-slate-600">
-                      Total: <strong>{formatRupiah(recentBooking.totalPriceIdr)}</strong>
-                    </p>
-                    <p className="mt-1.5 text-[11px] text-amber-800">
-                      Selesaikan pembayaran via Midtrans agar e-tiket PDF dapat diunduh di tab Tiket Saya.
-                    </p>
-                    <div className="mt-3 flex flex-col gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handlePay(recentBooking.id)}
-                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-                      >
-                        <CreditCard className="h-3.5 w-3.5" />
-                        Bayar Sekarang (Midtrans)
-                      </button>
-                    </div>
+                  {/* Banner 16:6 */}
+                  <div className="aspect-[16/6] w-full overflow-hidden rounded-[12px] border border-[#E2E6ED] bg-[#17202E]">
+                    <img
+                      src="https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1400&q=80"
+                      alt={selectedEvent.title}
+                      className="h-full w-full object-cover"
+                    />
                   </div>
-                )}
 
-                {selectedEvent.ticketTypes.length === 0 ? (
-                  <p className="text-sm text-slate-500">Belum ada jenis tiket tersedia.</p>
-                ) : (
-                  <div className="space-y-3 pt-2">
-                    {selectedEvent.ticketTypes.map((tt) => {
-                      const qty = quantities[tt.id] ?? 1;
-                      const soldOut = tt.availableQuota <= 0;
-                      return (
-                        <div
-                          key={tt.id}
-                          className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <p className="font-bold text-slate-900">{tt.name}</p>
-                              <p className="text-sm font-semibold text-indigo-600">
-                                {formatRupiah(tt.priceIdr)}
-                              </p>
-                            </div>
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  <div className="grid gap-6 lg:grid-cols-3">
+                    {/* Left 2/3 */}
+                    <div className="space-y-6 lg:col-span-2">
+                      <div className="rounded-[12px] border border-[#E2E6ED] bg-white p-6">
+                        <div className="flex items-start justify-between gap-4">
+                          <h1 className="text-2xl font-extrabold text-[#17202E]">
+                            {selectedEvent.title}
+                          </h1>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <button
+                              type="button"
+                              aria-label="Bagikan event"
+                              onClick={() => {
+                                void navigator.clipboard?.writeText(window.location.href);
+                                showToast("Tautan event disalin ke clipboard");
+                              }}
+                              className="flex h-10 w-10 items-center justify-center rounded-[8px] border border-[#E2E6ED] bg-white text-[#17202E] hover:border-[#1746A2]"
+                            >
+                              <Share2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Simpan favorit"
+                              onClick={() => toggleFavorite(selectedEvent.id)}
+                              className="flex h-10 w-10 items-center justify-center rounded-[8px] border border-[#E2E6ED] bg-white text-[#17202E] hover:border-[#1746A2]"
+                            >
+                              <Heart
+                                size={16}
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                                className={
+                                  favorites[selectedEvent.id] ? "fill-[#B42318] text-[#B42318]" : ""
+                                }
+                              />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 space-y-2 text-sm text-[#5A6577]">
+                          <p className="flex items-center gap-2">
+                            <CalendarDays size={16} strokeWidth={1.75} aria-hidden="true" />
+                            <span>
+                              {formatDate(selectedEvent.startsAt)} — {formatDate(selectedEvent.endsAt)}
+                            </span>
+                          </p>
+                          <p className="flex items-center gap-2">
+                            <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
+                            <span>{selectedEvent.venue}</span>
+                          </p>
+                        </div>
+
+                        {/* Anchor Tabs */}
+                        <div className="mt-6 flex gap-4 border-t border-[#E2E6ED] pt-4 text-sm font-semibold">
+                          {[
+                            { id: "sec-tentang", label: "Tentang" },
+                            { id: "sec-tiket", label: "Tiket" },
+                            { id: "sec-lokasi", label: "Lokasi" },
+                            { id: "sec-sk", label: "S&K" },
+                          ].map((tab) => (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() =>
+                                document.getElementById(tab.id)?.scrollIntoView({ behavior: "smooth" })
+                              }
+                              className="text-[#5A6577] hover:text-[#1746A2]"
+                            >
+                              {tab.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <section
+                        id="sec-tentang"
+                        className="rounded-[12px] border border-[#E2E6ED] bg-white p-6"
+                      >
+                        <h2 className="text-lg font-bold text-[#17202E]">Tentang Event</h2>
+                        <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[#5A6577]">
+                          {selectedEvent.description}
+                        </p>
+                      </section>
+
+                      <section
+                        id="sec-tiket"
+                        className="space-y-3 rounded-[12px] border border-[#E2E6ED] bg-white p-6"
+                      >
+                        <div className="flex items-center justify-between">
+                          <h2 className="text-lg font-bold text-[#17202E]">Kategori Tiket</h2>
+                          <span className="text-xs font-medium text-[#5A6577]">
+                            Maksimal 5 tiket per transaksi
+                          </span>
+                        </div>
+                        {selectedEvent.ticketTypes.map((tt) => {
+                          const qty = quantities[tt.id] ?? 1;
+                          const soldOut = tt.availableQuota <= 0;
+                          const lowStock = !soldOut && tt.availableQuota <= 5;
+                          const isSelected = activeTicket?.id === tt.id && !soldOut;
+
+                          return (
+                            <div
+                              key={tt.id}
+                              onClick={() => {
+                                if (!soldOut) setSelectedTicketId(tt.id);
+                              }}
+                              className={`cursor-pointer rounded-[12px] p-4 transition ${
                                 soldOut
-                                  ? "bg-rose-100 text-rose-700"
-                                  : "bg-emerald-100 text-emerald-700"
+                                  ? "cursor-not-allowed border border-[#E2E6ED] bg-[#F6F7F9] text-[#5A6577]"
+                                  : isSelected
+                                    ? "border-2 border-[#1746A2] bg-[#E8EEFA]"
+                                    : "border border-[#E2E6ED] bg-white hover:border-[#1746A2]"
                               }`}
                             >
-                              {soldOut ? "Habis" : `Sisa ${tt.availableQuota}`}
-                            </span>
-                          </div>
-
-                          {!soldOut && (
-                            <div className="mt-3 space-y-2.5 border-t border-slate-200 pt-3">
-                              <div className="flex items-center justify-between">
-                                <span className="text-xs font-medium text-slate-600">Jumlah</span>
-                                <div className="flex items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      updateQuantity(
-                                        tt.id,
-                                        tt.name,
-                                        tt.priceIdr,
-                                        -1,
-                                        tt.availableQuota,
-                                      )
-                                    }
-                                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                  <p className="font-bold text-[#17202E]">{tt.name}</p>
+                                  <p className="mt-0.5 text-base font-extrabold text-[#1746A2]">
+                                    {formatRupiah(tt.priceIdr)}
+                                  </p>
+                                  <p
+                                    className={`mt-1 text-xs font-medium ${
+                                      soldOut
+                                        ? "text-[#5A6577]"
+                                        : lowStock
+                                          ? "text-[#B42318]"
+                                          : "text-[#157347]"
+                                    }`}
                                   >
-                                    <Minus className="h-3.5 w-3.5" />
-                                  </button>
-                                  <span className="w-6 text-center text-sm font-bold">{qty}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      updateQuantity(
-                                        tt.id,
-                                        tt.name,
-                                        tt.priceIdr,
-                                        1,
-                                        tt.availableQuota,
-                                      )
-                                    }
-                                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                                  >
-                                    <Plus className="h-3.5 w-3.5" />
-                                  </button>
+                                    {soldOut
+                                      ? "Habis terjual"
+                                      : lowStock
+                                        ? `Sisa sedikit: ${tt.availableQuota} tiket`
+                                        : `Tersedia ${tt.availableQuota} tiket`}
+                                  </p>
                                 </div>
+
+                                {!soldOut && (
+                                  <div
+                                    className="flex items-center gap-2"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <button
+                                      type="button"
+                                      aria-label="Kurangi jumlah"
+                                      onClick={() =>
+                                        updateQuantity(
+                                          tt.id,
+                                          tt.name,
+                                          tt.priceIdr,
+                                          -1,
+                                          tt.availableQuota,
+                                        )
+                                      }
+                                      className="flex h-9 w-9 items-center justify-center rounded-[8px] border border-[#E2E6ED] bg-white text-[#17202E] hover:border-[#1746A2]"
+                                    >
+                                      <Minus size={16} strokeWidth={1.75} aria-hidden="true" />
+                                    </button>
+                                    <span className="w-7 text-center text-sm font-bold">{qty}</span>
+                                    <button
+                                      type="button"
+                                      aria-label="Tambah jumlah"
+                                      onClick={() =>
+                                        updateQuantity(
+                                          tt.id,
+                                          tt.name,
+                                          tt.priceIdr,
+                                          1,
+                                          tt.availableQuota,
+                                        )
+                                      }
+                                      className="flex h-9 w-9 items-center justify-center rounded-[8px] border border-[#E2E6ED] bg-white text-[#17202E] hover:border-[#1746A2]"
+                                    >
+                                      <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
+                                    </button>
+                                  </div>
+                                )}
                               </div>
-                              <div className="flex items-center justify-between text-xs text-slate-600">
-                                <span>
-                                  {formatRupiah(tt.priceIdr)} × {qty}
-                                </span>
-                                <span className="text-sm font-bold text-slate-900">
-                                  {formatRupiah(tt.priceIdr * qty)}
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleBook(tt.id, tt.name, tt.priceIdr, tt.availableQuota)
-                                }
-                                className="w-full rounded-lg bg-indigo-600 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-                              >
-                                Pesan {qty} Tiket ({formatRupiah(tt.priceIdr * qty)})
-                              </button>
                             </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                          );
+                        })}
+                      </section>
+
+                      <section
+                        id="sec-lokasi"
+                        className="rounded-[12px] border border-[#E2E6ED] bg-white p-6"
+                      >
+                        <h2 className="text-lg font-bold text-[#17202E]">Lokasi</h2>
+                        <p className="mt-2 flex items-center gap-2 text-sm text-[#5A6577]">
+                          <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
+                          {selectedEvent.venue}
+                        </p>
+                      </section>
+
+                      <section
+                        id="sec-sk"
+                        className="rounded-[12px] border border-[#E2E6ED] bg-white p-6"
+                      >
+                        <h2 className="text-lg font-bold text-[#17202E]">Syarat &amp; Ketentuan</h2>
+                        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[#5A6577]">
+                          <li>Maksimal pembelian 5 tiket per transaksi.</li>
+                          <li>E-ticket PDF dengan QR code wajib ditunjukkan saat registrasi ulang.</li>
+                          <li>Pembayaran diselesaikan dalam batas waktu 15 menit.</li>
+                        </ul>
+                      </section>
+                    </div>
+
+                    {/* Right 1/3 Sticky Summary */}
+                    <aside className="hidden lg:block">
+                      <div className="sticky top-24 rounded-[12px] border border-[#E2E6ED] bg-white p-6">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-[#5A6577]">
+                          Ringkasan pesanan
+                        </p>
+                        {activeTicket ? (
+                          <div className="mt-4 space-y-3">
+                            <div className="flex items-center justify-between text-sm">
+                              <span className="text-[#5A6577]">
+                                {activeQty} × {activeTicket.name}
+                              </span>
+                              <span className="font-bold text-[#17202E]">
+                                {formatRupiah(ticketSubtotal)}
+                              </span>
+                            </div>
+                            <div className="border-t border-[#E2E6ED] pt-3">
+                              <div className="flex items-center justify-between">
+                                <span className="text-sm font-semibold text-[#5A6577]">Total</span>
+                                <span className="text-xl font-extrabold text-[#1746A2]">
+                                  {formatRupiah(ticketSubtotal)}
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={activeTicket.availableQuota <= 0}
+                              onClick={() => {
+                                if (user && sameAsAccount) {
+                                  setBuyerName(user.fullName);
+                                  setBuyerEmail(user.email);
+                                }
+                                setCheckoutStep("buyer");
+                              }}
+                              className="mt-2 min-h-[44px] w-full rounded-[8px] bg-[#1746A2] text-sm font-semibold text-white hover:bg-[#103578] disabled:cursor-not-allowed disabled:bg-[#E2E6ED] disabled:text-[#5A6577]"
+                            >
+                              Pesan tiket
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="mt-3 text-sm text-[#5A6577]">Belum ada tiket tersedia.</p>
+                        )}
+                      </div>
+                    </aside>
                   </div>
-                )}
-              </div>
+
+                  {/* Mobile Sticky Bottom Bar */}
+                  {activeTicket && (
+                    <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between border-t border-[#E2E6ED] bg-white px-4 py-3 lg:hidden">
+                      <div>
+                        <p className="text-xs text-[#5A6577]">Total ({activeQty} tiket)</p>
+                        <p className="text-lg font-extrabold text-[#1746A2]">
+                          {formatRupiah(ticketSubtotal)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={activeTicket.availableQuota <= 0}
+                        onClick={() => setCheckoutStep("buyer")}
+                        className="min-h-[44px] rounded-[8px] bg-[#1746A2] px-5 text-sm font-semibold text-white hover:bg-[#103578] disabled:bg-[#E2E6ED] disabled:text-[#5A6577]"
+                      >
+                        Pesan tiket
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* STEP 2: DATA PEMESAN */}
+              {checkoutStep === "buyer" && activeTicket && (
+                <div className="grid gap-6 lg:grid-cols-3">
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const errs: { name?: string; email?: string; phone?: string } = {};
+                      if (buyerName.trim().length < 2) errs.name = "Nama sesuai identitas wajib diisi.";
+                      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail.trim()))
+                        errs.email = "Format email tidak valid.";
+                      if (buyerPhone.trim().length < 9) errs.phone = "Nomor HP minimal 9 digit.";
+                      setBuyerErrors(errs);
+                      if (Object.keys(errs).length > 0) return;
+
+                      const ok = await handleBook(
+                        activeTicket.id,
+                        activeTicket.name,
+                        activeTicket.priceIdr,
+                        activeTicket.availableQuota,
+                      );
+                      if (ok) {
+                        setCheckoutStep("payment");
+                      }
+                    }}
+                    className="space-y-4 rounded-[12px] border border-[#E2E6ED] bg-white p-6 lg:col-span-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-lg font-bold text-[#17202E]">Data Pemesan</h2>
+                      {user && (
+                        <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#1746A2]">
+                          <input
+                            type="checkbox"
+                            checked={sameAsAccount}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setSameAsAccount(checked);
+                              if (checked) {
+                                setBuyerName(user.fullName);
+                                setBuyerEmail(user.email);
+                              }
+                            }}
+                          />
+                          Samakan dengan data akun
+                        </label>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[#17202E]">
+                        Nama sesuai identitas
+                      </label>
+                      <input
+                        value={buyerName}
+                        onChange={(e) => setBuyerName(e.target.value)}
+                        placeholder="Contoh: Bintang Nabil"
+                        className="min-h-[44px] w-full rounded-[8px] border border-[#E2E6ED] px-3 text-sm"
+                      />
+                      {buyerErrors.name && (
+                        <p className="mt-1 text-xs font-medium text-[#B42318]">{buyerErrors.name}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[#17202E]">Email</label>
+                      <input
+                        type="email"
+                        value={buyerEmail}
+                        onChange={(e) => setBuyerEmail(e.target.value)}
+                        placeholder="nama@email.com"
+                        className="min-h-[44px] w-full rounded-[8px] border border-[#E2E6ED] px-3 text-sm"
+                      />
+                      {buyerErrors.email && (
+                        <p className="mt-1 text-xs font-medium text-[#B42318]">{buyerErrors.email}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[#17202E]">
+                        Nomor HP
+                      </label>
+                      <input
+                        type="tel"
+                        value={buyerPhone}
+                        onChange={(e) => setBuyerPhone(e.target.value)}
+                        placeholder="081234567890"
+                        className="min-h-[44px] w-full rounded-[8px] border border-[#E2E6ED] px-3 text-sm"
+                      />
+                      {buyerErrors.phone && (
+                        <p className="mt-1 text-xs font-medium text-[#B42318]">{buyerErrors.phone}</p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-3 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setCheckoutStep("detail")}
+                        className="min-h-[44px] rounded-[8px] border border-[#E2E6ED] px-4 text-sm font-semibold text-[#17202E]"
+                      >
+                        Kembali
+                      </button>
+                      <button
+                        type="submit"
+                        className="min-h-[44px] flex-1 rounded-[8px] bg-[#1746A2] px-5 text-sm font-semibold text-white hover:bg-[#103578]"
+                      >
+                        Lanjut ke pembayaran
+                      </button>
+                    </div>
+                  </form>
+
+                  <aside className="rounded-[12px] border border-[#E2E6ED] bg-white p-6">
+                    <h3 className="text-sm font-bold text-[#17202E]">Ringkasan pesanan</h3>
+                    <p className="mt-2 text-sm font-semibold text-[#17202E]">{selectedEvent.title}</p>
+                    <p className="mt-1 text-xs text-[#5A6577]">{formatDate(selectedEvent.startsAt)}</p>
+                    <div className="mt-4 space-y-2 border-t border-[#E2E6ED] pt-4 text-sm">
+                      <div className="flex justify-between">
+                        <span className="text-[#5A6577]">
+                          {activeQty} × {activeTicket.name}
+                        </span>
+                        <span className="font-semibold">{formatRupiah(ticketSubtotal)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[#5A6577]">Biaya layanan</span>
+                        <span className="font-semibold">{formatRupiah(serviceFee)}</span>
+                      </div>
+                      <div className="flex justify-between border-t border-[#E2E6ED] pt-2 font-extrabold text-[#1746A2]">
+                        <span>Total</span>
+                        <span>{formatRupiah(ticketSubtotal + serviceFee)}</span>
+                      </div>
+                    </div>
+                  </aside>
+                </div>
+              )}
+
+              {/* STEP 3: PEMBAYARAN */}
+              {checkoutStep === "payment" && recentBooking && (
+                <div className="space-y-4">
+                  <div
+                    className={`flex items-center justify-between rounded-[12px] border px-4 py-3 text-sm font-semibold ${
+                      countdownSec > 0
+                        ? "border-[#FFB000] bg-[#FFB000]/15 text-[#17202E]"
+                        : "border-[#B42318] bg-[#B42318]/10 text-[#B42318]"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Timer size={20} strokeWidth={1.75} aria-hidden="true" />
+                      {countdownSec > 0
+                        ? `Selesaikan dalam ${formatCountdown(countdownSec)}`
+                        : "Waktu habis — pesanan dibatalkan."}
+                    </span>
+                    {countdownSec <= 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setCheckoutStep("detail")}
+                        className="rounded-[8px] bg-[#1746A2] px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        Pilih tiket lagi
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid gap-6 lg:grid-cols-3">
+                    <div className="space-y-4 rounded-[12px] border border-[#E2E6ED] bg-white p-6 lg:col-span-2">
+                      <h2 className="text-lg font-bold text-[#17202E]">Pilih metode pembayaran</h2>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {(
+                          [
+                            { id: "qris", label: "QRIS", icon: QrCode },
+                            { id: "va", label: "Virtual Account", icon: Landmark },
+                            { id: "ewallet", label: "E-Wallet", icon: Wallet },
+                            { id: "card", label: "Kartu Kredit / Debit", icon: CreditCard },
+                          ] as const
+                        ).map(({ id, label, icon: Icon }) => (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => setPaymentMethod(id)}
+                            className={`flex min-h-[52px] items-center gap-3 rounded-[12px] px-4 text-sm font-semibold transition ${
+                              paymentMethod === id
+                                ? "border-2 border-[#1746A2] bg-[#E8EEFA] text-[#1746A2]"
+                                : "border border-[#E2E6ED] bg-white text-[#17202E] hover:border-[#1746A2]"
+                            }`}
+                          >
+                            <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+                            <span>{label}</span>
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-wrap gap-3 pt-2">
+                        <button
+                          type="button"
+                          disabled={isPaying || countdownSec <= 0}
+                          onClick={async () => {
+                            setIsPaying(true);
+                            try {
+                              await handlePay(recentBooking.id);
+                            } finally {
+                              setIsPaying(false);
+                            }
+                          }}
+                          className="min-h-[44px] flex-1 rounded-[8px] bg-[#1746A2] px-5 text-sm font-semibold text-white hover:bg-[#103578] disabled:cursor-not-allowed disabled:bg-[#E2E6ED] disabled:text-[#5A6577]"
+                        >
+                          {isPaying ? "Memproses..." : `Bayar ${formatRupiah(grandTotal)}`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCheckPaymentStatus}
+                          className="min-h-[44px] rounded-[8px] border border-[#E2E6ED] bg-white px-4 text-sm font-semibold text-[#17202E] hover:border-[#1746A2]"
+                        >
+                          Cek status
+                        </button>
+                      </div>
+                    </div>
+
+                    <aside className="space-y-4 rounded-[12px] border border-[#E2E6ED] bg-white p-6">
+                      <h3 className="text-sm font-bold text-[#17202E]">Kode promo &amp; rincian</h3>
+                      <div className="flex gap-2">
+                        <input
+                          value={promoCode}
+                          onChange={(e) => setPromoCode(e.target.value)}
+                          placeholder="Kode promo (mis. HEMAT10)"
+                          className="min-h-[44px] flex-1 rounded-[8px] border border-[#E2E6ED] px-3 text-sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleApplyPromo}
+                          className="min-h-[44px] rounded-[8px] border border-[#E2E6ED] px-3 text-xs font-semibold text-[#17202E] hover:border-[#1746A2]"
+                        >
+                          Pakai
+                        </button>
+                      </div>
+                      <div className="space-y-2 border-t border-[#E2E6ED] pt-4 text-sm">
+                        <div className="flex justify-between">
+                          <span className="text-[#5A6577]">Harga tiket</span>
+                          <span>{formatRupiah(recentBooking.totalPriceIdr)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[#5A6577]">Biaya layanan</span>
+                          <span>{formatRupiah(serviceFee)}</span>
+                        </div>
+                        {promoDiscount > 0 && (
+                          <div className="flex justify-between text-[#157347]">
+                            <span>Diskon promo</span>
+                            <span>-{formatRupiah(promoDiscount)}</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between border-t border-[#E2E6ED] pt-2 text-base font-extrabold text-[#1746A2]">
+                          <span>Total</span>
+                          <span>{formatRupiah(grandTotal)}</span>
+                        </div>
+                      </div>
+                    </aside>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 4: E-TICKET */}
+              {checkoutStep === "eticket" && recentBooking && (
+                <div className="mx-auto max-w-md rounded-[12px] border border-[#E2E6ED] bg-white p-6 text-center">
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[#157347]/10 px-3 py-1 text-xs font-bold text-[#157347]">
+                    <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                    Pembayaran berhasil
+                  </div>
+                  <h2 className="mt-3 text-xl font-extrabold text-[#17202E]">
+                    {selectedEvent.title}
+                  </h2>
+                  <p className="mt-1 text-xs text-[#5A6577]">
+                    {formatDate(selectedEvent.startsAt)} · {selectedEvent.venue}
+                  </p>
+
+                  <div className="my-5 border-t border-dashed border-[#E2E6ED]" />
+
+                  <div className="mx-auto flex h-[200px] w-[200px] items-center justify-center rounded-[8px] border border-[#E2E6ED] bg-white p-3">
+                    <QrCode size={172} strokeWidth={1.5} className="text-[#17202E]" aria-hidden="true" />
+                  </div>
+
+                  <p className="mt-4 text-sm font-bold text-[#17202E]">
+                    {buyerName || user?.fullName || "Pengunjung"}
+                  </p>
+                  <p className="text-xs text-[#5A6577]">
+                    {recentBooking.ticketName} × {recentBooking.quantity} ·{" "}
+                    <span className="font-mono font-bold text-[#1746A2]">
+                      {recentBooking.bookingCode}
+                    </span>
+                  </p>
+
+                  <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadTicket(recentBooking.id)}
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[8px] bg-[#1746A2] px-4 text-sm font-semibold text-white hover:bg-[#103578]"
+                    >
+                      <Download size={18} strokeWidth={1.75} aria-hidden="true" />
+                      Unduh PDF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => showToast("Pengingat jadwal ditambahkan")}
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[8px] border border-[#E2E6ED] bg-white px-4 text-sm font-semibold text-[#17202E] hover:border-[#1746A2]"
+                    >
+                      <CalendarPlus size={18} strokeWidth={1.75} aria-hidden="true" />
+                      Tambah ke kalender
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* MY BOOKINGS */}
         {view === "bookings" && (
