@@ -25,7 +25,7 @@ export const updateEventSchema = z
     venue: z.string().trim().min(3).max(255).optional(),
     startsAt: z.string().datetime({ offset: true }).optional(),
     endsAt: z.string().datetime({ offset: true }).optional(),
-    status: z.enum(["draft", "published", "cancelled"]).optional(),
+    status: z.enum(["draft", "published", "cancelled", "archived"]).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "Minimal satu field harus diubah",

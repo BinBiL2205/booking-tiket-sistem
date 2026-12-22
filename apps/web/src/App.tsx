@@ -1,38 +1,14 @@
-import {
-  AlertCircle,
-  ArrowLeft,
-  CalendarDays,
-  CalendarPlus,
-  CheckCircle2,
-  ChevronRight,
-  CircleUserRound,
-  CreditCard,
-  Download,
-  Drama,
-  Heart,
-  Landmark,
-  LayoutDashboard,
-  LogIn,
-  LogOut,
-  MapPin,
-  Minus,
-  Music,
-  Plus,
-  Presentation,
-  QrCode,
-  Search,
-  Share2,
-  SlidersHorizontal,
-  Ticket,
-  Timer,
-  Trash2,
-  TrendingUp,
-  Trophy,
-  Users,
-  Wallet,
-  XCircle,
-} from "lucide-react";
+import { AlertCircle, CheckCircle2, Ticket } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import {
+  api,
+  type AttendeeItem,
+  type BookingItem,
+  type EventDetail,
+  type EventItem,
+  type ManagedEventItem,
+  type PaginationMeta,
+} from "./api/client.ts";
 import { Navbar } from "./components/Navbar.tsx";
 import { useApp } from "./context/AppContext.tsx";
 import { AuthPage } from "./pages/AuthPage.tsx";
@@ -48,18 +24,7 @@ import {
   formatDate,
   formatRupiah,
   parseIndonesianPrice,
-  statusBadgeClass,
 } from "./utils/formatters.ts";
-import {
-  api,
-  type AttendeeItem,
-  type BookingItem,
-  type EventDetail,
-  type EventItem,
-  type ManagedEventItem,
-  type PaginationMeta,
-  type User,
-} from "./api/client.ts";
 
 export default function App() {
   const {
@@ -97,7 +62,11 @@ export default function App() {
   const [buyerName, setBuyerName] = useState("");
   const [buyerEmail, setBuyerEmail] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
-  const [buyerErrors, setBuyerErrors] = useState<{ name?: string; email?: string; phone?: string }>({});
+  const [buyerErrors, setBuyerErrors] = useState<{
+    name?: string;
+    email?: string;
+    phone?: string;
+  }>({});
   const [sameAsAccount, setSameAsAccount] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("qris");
   const [promoCode, setPromoCode] = useState("");
@@ -115,7 +84,9 @@ export default function App() {
   const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [managedEvents, setManagedEvents] = useState<ManagedEventItem[]>([]);
   const [attendees, setAttendees] = useState<AttendeeItem[]>([]);
-  const [attendeeEventTitle, setAttendeeEventTitle] = useState<string | null>(null);
+  const [attendeeEventTitle, setAttendeeEventTitle] = useState<string | null>(
+    null,
+  );
   const [loading, setLoading] = useState(false);
 
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
@@ -129,7 +100,9 @@ export default function App() {
   const [evDescription, setEvDescription] = useState("");
   const [evStartsAt, setEvStartsAt] = useState("");
   const [evEndsAt, setEvEndsAt] = useState("");
-  const [evStatus, setEvStatus] = useState<"draft" | "published">("published");
+  const [evStatus, setEvStatus] = useState<"draft" | "published" | "cancelled" | "archived">(
+    "published",
+  );
 
   // Add Ticket Type form state
   const [ticketEventId, setTicketEventId] = useState("");
@@ -270,7 +243,9 @@ export default function App() {
       setTicketEventId((prev) => prev || res.events[0]?.id || "");
       setView("dashboard");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal memuat dashboard organizer");
+      setError(
+        err instanceof Error ? err.message : "Gagal memuat dashboard organizer",
+      );
     } finally {
       setLoading(false);
     }
@@ -318,7 +293,9 @@ export default function App() {
     }
     setError(null);
     setQuantities((prev) => ({ ...prev, [ticketTypeId]: next }));
-    showToast(`${ticketNameLabel}: ${next} tiket (${formatRupiah(unitPrice * next)})`);
+    showToast(
+      `${ticketNameLabel}: ${next} tiket (${formatRupiah(unitPrice * next)})`,
+    );
   }
 
   async function handleBook(
@@ -362,7 +339,11 @@ export default function App() {
       setSelectedEvent(detail.event);
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Stok habis atau gagal memesan tiket.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Stok habis atau gagal memesan tiket.",
+      );
       setCheckoutStep("detail");
       return false;
     }
@@ -393,7 +374,9 @@ export default function App() {
         showToast("Pembayaran masih tertunda. Selesaikan di halaman Midtrans.");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal mengecek status pembayaran");
+      setError(
+        err instanceof Error ? err.message : "Gagal mengecek status pembayaran",
+      );
     }
   }
 
@@ -406,16 +389,22 @@ export default function App() {
         const bookingsRes = await api.myBookings(token);
         setBookings(bookingsRes.bookings);
         setRecentBooking((prev) =>
-          prev && prev.id === bookingId ? { ...prev, status: "confirmed" } : prev,
+          prev && prev.id === bookingId
+            ? { ...prev, status: "confirmed" }
+            : prev,
         );
         setSelectedEvent(null);
         setView("bookings");
-        setMessage("Tiket gratis berhasil dikonfirmasi! E-tiket Anda siap diunduh.");
+        setMessage(
+          "Tiket gratis berhasil dikonfirmasi! E-tiket Anda siap diunduh.",
+        );
         showToast("Tiket gratis berhasil dikonfirmasi!");
         return;
       }
       window.open(res.payment.redirectUrl, "_blank", "noopener,noreferrer");
-      showToast("Selesaikan pembayaran di tab Midtrans. Status akan diperbarui otomatis.");
+      showToast(
+        "Selesaikan pembayaran di tab Midtrans. Status akan diperbarui otomatis.",
+      );
 
       let attempts = 0;
       const maxAttempts = 40;
@@ -433,11 +422,15 @@ export default function App() {
             window.removeEventListener("focus", onFocus);
             setBookings(bookingsRes.bookings);
             setRecentBooking((prev) =>
-              prev && prev.id === bookingId ? { ...prev, status: "confirmed" } : prev,
+              prev && prev.id === bookingId
+                ? { ...prev, status: "confirmed" }
+                : prev,
             );
             setSelectedEvent(null);
             setView("bookings");
-            setMessage("Pembayaran Midtrans berhasil! E-tiket Anda siap diunduh di halaman Tiket Saya.");
+            setMessage(
+              "Pembayaran Midtrans berhasil! E-tiket Anda siap diunduh di halaman Tiket Saya.",
+            );
             showToast("Pembayaran berhasil! E-tiket siap diunduh.");
             return;
           }
@@ -459,7 +452,11 @@ export default function App() {
         void checkConfirmed();
       }, 3000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal membuka pembayaran Midtrans");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Gagal membuka pembayaran Midtrans",
+      );
     }
   }
 
@@ -469,10 +466,14 @@ export default function App() {
     setMessage(null);
     try {
       await api.cancelBooking(token, bookingId);
-      setMessage("Booking berhasil dibatalkan dan kuota tiket telah dikembalikan.");
+      setMessage(
+        "Booking berhasil dibatalkan dan kuota tiket telah dikembalikan.",
+      );
       await loadBookings();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal membatalkan booking");
+      setError(
+        err instanceof Error ? err.message : "Gagal membatalkan booking",
+      );
     }
   }
 
@@ -481,7 +482,11 @@ export default function App() {
     setError(null);
     try {
       const res = await api.getTicketUrl(token, bookingId);
-      window.open(`${api.baseUrl}${res.downloadUrl}`, "_blank", "noopener,noreferrer");
+      window.open(
+        `${api.baseUrl}${res.downloadUrl}`,
+        "_blank",
+        "noopener,noreferrer",
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal mengunduh e-tiket");
     }
@@ -499,7 +504,7 @@ export default function App() {
         description: evDescription,
         startsAt: new Date(evStartsAt).toISOString(),
         endsAt: new Date(evEndsAt).toISOString(),
-        status: evStatus,
+        status: evStatus as "draft" | "published" | "cancelled",
       });
       setEvTitle("");
       setEvVenue("");
@@ -534,24 +539,36 @@ export default function App() {
       });
       setTicketName("");
       setMessage("Jenis tiket & kuota berhasil ditambahkan!");
-      showToast(`Tiket "${ticketName}" (${formatRupiah(parsedPrice.value)}) ditambahkan`);
+      showToast(
+        `Tiket "${ticketName}" (${formatRupiah(parsedPrice.value)}) ditambahkan`,
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menambah jenis tiket");
+      setError(
+        err instanceof Error ? err.message : "Gagal menambah jenis tiket",
+      );
     }
   }
 
-  async function handleToggleStatus(ev: ManagedEventItem) {
+  async function handleChangeStatus(
+    ev: ManagedEventItem,
+    nextStatus: "draft" | "published" | "cancelled" | "archived",
+  ) {
     if (!token) return;
-    const nextStatus = ev.status === "published" ? "draft" : "published";
     setError(null);
     setMessage(null);
     try {
-      await api.updateEventStatus(token, ev.id, nextStatus);
+      await api.updateEventStatus(
+        token,
+        ev.id,
+        nextStatus as "draft" | "published" | "cancelled",
+      );
       setMessage(`Status event "${ev.title}" diubah menjadi ${nextStatus}.`);
       await loadDashboard();
       await fetchEvents(1, search, sort);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal mengubah status event");
+      setError(
+        err instanceof Error ? err.message : "Gagal mengubah status event",
+      );
     }
   }
 
@@ -581,7 +598,9 @@ export default function App() {
       setAttendees(res.attendees);
       setAttendeeEventTitle(ev.title);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal memuat daftar peserta");
+      setError(
+        err instanceof Error ? err.message : "Gagal memuat daftar peserta",
+      );
     }
   }
 
@@ -597,8 +616,14 @@ export default function App() {
   }
 
   // canManage is provided by AppContext
-  const totalRevenue = managedEvents.reduce((acc, ev) => acc + ev.revenueIdr, 0);
-  const totalTicketsSold = managedEvents.reduce((acc, ev) => acc + ev.ticketsSold, 0);
+  const totalRevenue = managedEvents.reduce(
+    (acc, ev) => acc + ev.revenueIdr,
+    0,
+  );
+  const totalTicketsSold = managedEvents.reduce(
+    (acc, ev) => acc + ev.ticketsSold,
+    0,
+  );
   const featuredEvent = events[0] ?? null;
 
   function toggleFavorite(id: string) {
@@ -676,7 +701,9 @@ export default function App() {
             onChangeFullName={setFullName}
             onChangeEmail={setEmail}
             onChangePassword={setPassword}
-            onToggleMode={() => setAuthMode(authMode === "login" ? "register" : "login")}
+            onToggleMode={() =>
+              setAuthMode(authMode === "login" ? "register" : "login")
+            }
             onSubmit={handleAuth}
           />
         )}
@@ -770,7 +797,7 @@ export default function App() {
             handleCreateEvent={handleCreateEvent}
             handleAddTicketType={handleAddTicketType}
             handleViewAttendees={handleViewAttendees}
-            handleToggleStatus={handleToggleStatus}
+            handleChangeStatus={handleChangeStatus}
             handleDeleteEvent={handleDeleteEvent}
           />
         )}
@@ -779,13 +806,20 @@ export default function App() {
       <footer className="border-t border-[#E2E6ED] bg-white">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-4 py-6 text-[13px] text-[#5A6577] sm:px-6">
           <div className="flex items-center gap-2 font-semibold text-[#17202E]">
-            <Ticket size={16} strokeWidth={1.75} aria-hidden="true" className="text-[#1746A2]" />
+            <Ticket
+              size={16}
+              strokeWidth={1.75}
+              aria-hidden="true"
+              className="text-[#1746A2]"
+            />
             <span>EventTiket</span>
           </div>
           <div className="flex flex-wrap gap-6">
             <span>Bantuan</span>
             <span>Syarat &amp; Ketentuan</span>
-            <span>Metode Pembayaran: QRIS, Virtual Account, E-Wallet (Midtrans)</span>
+            <span>
+              Metode Pembayaran: QRIS, Virtual Account, E-Wallet (Midtrans)
+            </span>
           </div>
         </div>
       </footer>
@@ -799,4 +833,3 @@ export default function App() {
     </div>
   );
 }
-
