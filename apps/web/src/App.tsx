@@ -1,21 +1,27 @@
 import {
   AlertCircle,
   ArrowLeft,
-  Calendar,
+  CalendarDays,
   CheckCircle2,
+  CircleUserRound,
   CreditCard,
   Download,
+  Drama,
+  Heart,
   LayoutDashboard,
   LogIn,
   LogOut,
   MapPin,
   Minus,
+  Music,
   Plus,
+  Presentation,
   Search,
-  Sparkles,
+  SlidersHorizontal,
   Ticket,
   Trash2,
   TrendingUp,
+  Trophy,
   Users,
   XCircle,
 } from "lucide-react";
@@ -100,6 +106,10 @@ export default function App() {
     totalPages: 1,
   });
   const [search, setSearch] = useState("");
+  const [cityFilter, setCityFilter] = useState("");
+  const [dateFilter, setDateFilter] = useState("");
+  const [category, setCategory] = useState("Semua");
+  const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const [sort, setSort] = useState<SortOption>("starts_at_asc");
   const [selectedEvent, setSelectedEvent] = useState<EventDetail | null>(null);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
@@ -473,77 +483,94 @@ export default function App() {
   const canManage = user?.role === "organizer" || user?.role === "admin";
   const totalRevenue = managedEvents.reduce((acc, ev) => acc + ev.revenueIdr, 0);
   const totalTicketsSold = managedEvents.reduce((acc, ev) => acc + ev.ticketsSold, 0);
+  const featuredEvent = events[0] ?? null;
+
+  function toggleFavorite(id: string) {
+    setFavorites((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
+
+  function clearAllFilters() {
+    setSearch("");
+    setCityFilter("");
+    setDateFilter("");
+    setCategory("Semua");
+    void fetchEvents(1, "", sort);
+  }
 
   return (
-    <div className="min-h-screen bg-slate-100/70 text-slate-900">
+    <div className="flex min-h-screen flex-col bg-[#F6F7F9] text-[#17202E]">
       {/* Sticky Navbar */}
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedEvent(null);
-              setView("events");
-            }}
-            className="flex items-center gap-2 text-lg font-bold tracking-tight text-indigo-600"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
-              <Ticket className="h-4 w-4" />
-            </span>
-            <span>EventTiket</span>
-          </button>
-
-          <nav className="flex items-center gap-1.5 text-sm sm:gap-2">
+      <header className="sticky top-0 z-30 border-b border-[#E2E6ED] bg-white">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-4 sm:px-6">
+          <div className="flex items-center gap-8">
             <button
               type="button"
               onClick={() => {
                 setSelectedEvent(null);
                 setView("events");
               }}
-              className={`rounded-lg px-3 py-1.5 font-medium transition ${
-                view === "events"
-                  ? "bg-indigo-50 text-indigo-700"
-                  : "text-slate-600 hover:bg-slate-100"
-              }`}
+              className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-[#1746A2]"
             >
-              Katalog
+              <Ticket size={20} strokeWidth={1.75} aria-hidden="true" />
+              <span>EventTiket</span>
             </button>
-            <button
-              type="button"
-              onClick={loadBookings}
-              className={`rounded-lg px-3 py-1.5 font-medium transition ${
-                view === "bookings"
-                  ? "bg-indigo-50 text-indigo-700"
-                  : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              Tiket Saya
-            </button>
-            {canManage && (
+
+            <nav className="hidden items-center gap-1 text-sm font-medium sm:flex">
               <button
                 type="button"
-                onClick={loadDashboard}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition ${
-                  view === "dashboard"
-                    ? "bg-indigo-50 text-indigo-700"
-                    : "text-slate-600 hover:bg-slate-100"
+                onClick={() => {
+                  setSelectedEvent(null);
+                  setView("events");
+                }}
+                className={`rounded-[8px] px-3 py-2 transition ${
+                  view === "events"
+                    ? "bg-[#E8EEFA] text-[#1746A2]"
+                    : "text-[#5A6577] hover:text-[#17202E]"
                 }`}
               >
-                <LayoutDashboard className="h-4 w-4" />
-                <span className="hidden sm:inline">Dashboard</span>
+                Jelajah
               </button>
-            )}
+              <button
+                type="button"
+                onClick={loadBookings}
+                className={`rounded-[8px] px-3 py-2 transition ${
+                  view === "bookings"
+                    ? "bg-[#E8EEFA] text-[#1746A2]"
+                    : "text-[#5A6577] hover:text-[#17202E]"
+                }`}
+              >
+                Tiket saya
+              </button>
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={loadDashboard}
+                  className={`flex items-center gap-1.5 rounded-[8px] px-3 py-2 transition ${
+                    view === "dashboard"
+                      ? "bg-[#E8EEFA] text-[#1746A2]"
+                      : "text-[#5A6577] hover:text-[#17202E]"
+                  }`}
+                >
+                  <LayoutDashboard size={16} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Dashboard</span>
+                </button>
+              )}
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2 text-sm">
             {user ? (
-              <div className="ml-1 flex items-center gap-2 border-l border-slate-200 pl-2 sm:pl-3">
-                <span className="hidden rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 md:inline">
-                  {user.fullName} · {user.role.toUpperCase()}
+              <div className="flex items-center gap-2">
+                <span className="hidden items-center gap-1.5 rounded-full bg-[#E8EEFA] px-3 py-1.5 text-xs font-semibold text-[#1746A2] md:inline-flex">
+                  <CircleUserRound size={16} strokeWidth={1.75} aria-hidden="true" />
+                  {user.fullName}
                 </span>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-[#E2E6ED] bg-white px-3.5 text-sm font-semibold text-[#17202E] hover:border-[#1746A2]"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
+                  <LogOut size={16} strokeWidth={1.75} aria-hidden="true" />
                   <span>Keluar</span>
                 </button>
               </div>
@@ -551,17 +578,123 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setView("auth")}
-                className="ml-1 flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 font-medium text-white shadow-sm hover:bg-indigo-700"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[8px] bg-[#1746A2] px-4 text-sm font-semibold text-white hover:bg-[#103578]"
               >
-                <LogIn className="h-3.5 w-3.5" />
+                <LogIn size={20} strokeWidth={1.75} aria-hidden="true" />
                 <span>Masuk</span>
               </button>
             )}
-          </nav>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      {/* LANDING PAGE HERO & FLOATING SEARCH (only on catalog view) */}
+      {view === "events" && !selectedEvent && (
+        <section className="relative bg-[#17202E]">
+          <div className="relative mx-auto h-[280px] max-w-[1200px] overflow-hidden sm:h-[380px]">
+            <img
+              src="https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1400&q=80"
+              alt="Banner event unggulan"
+              className="h-full w-full object-cover"
+            />
+            <div className="absolute inset-0 bg-[#17202E]/70" />
+            <div className="absolute inset-0 flex flex-col justify-center px-4 pb-10 sm:px-6">
+              <span className="inline-flex w-fit items-center rounded-full bg-[#FFB000] px-3 py-1 text-xs font-bold text-[#17202E]">
+                Event Pilihan
+              </span>
+              <h1 className="mt-3 max-w-2xl text-[28px] leading-tight font-extrabold text-white sm:text-[40px]">
+                {featuredEvent ? featuredEvent.title : "Temukan Workshop & Event Terbaik"}
+              </h1>
+              <div className="mt-3 flex flex-wrap items-center gap-4 text-[13px] font-medium text-white/90">
+                <span className="inline-flex items-center gap-1.5">
+                  <CalendarDays size={16} strokeWidth={1.75} aria-hidden="true" />
+                  {featuredEvent ? formatDate(featuredEvent.startsAt) : "Jadwal terbaru"}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
+                  {featuredEvent ? featuredEvent.venue : "Jakarta & Sekitarnya"}
+                </span>
+              </div>
+              {featuredEvent && (
+                <div className="mt-5">
+                  <button
+                    type="button"
+                    onClick={() => openEvent(featuredEvent.id)}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-[8px] bg-[#1746A2] px-5 text-sm font-semibold text-white hover:bg-[#103578]"
+                  >
+                    <Ticket size={20} strokeWidth={1.75} aria-hidden="true" />
+                    <span>Beli tiket</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Floating Search Bar */}
+          <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const combined = [search.trim(), cityFilter.trim()].filter(Boolean).join(" ");
+                void fetchEvents(1, combined, sort);
+              }}
+              style={{ boxShadow: "var(--shadow-float)" }}
+              className="relative z-10 -mt-8 grid gap-2 rounded-[12px] border border-[#E2E6ED] bg-white p-3 sm:grid-cols-4"
+            >
+              <div className="relative">
+                <Search
+                  size={20}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-3 left-3 text-[#5A6577]"
+                />
+                <input
+                  placeholder="Cari nama event atau topik"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="min-h-[44px] w-full rounded-[8px] border border-[#E2E6ED] bg-white pr-3 pl-10 text-sm text-[#17202E] placeholder:text-[#5A6577]"
+                />
+              </div>
+              <div className="relative">
+                <MapPin
+                  size={20}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-3 left-3 text-[#5A6577]"
+                />
+                <input
+                  placeholder="Kota (mis. Jakarta)"
+                  value={cityFilter}
+                  onChange={(e) => setCityFilter(e.target.value)}
+                  className="min-h-[44px] w-full rounded-[8px] border border-[#E2E6ED] bg-white pr-3 pl-10 text-sm text-[#17202E] placeholder:text-[#5A6577]"
+                />
+              </div>
+              <div className="relative">
+                <CalendarDays
+                  size={20}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-3 left-3 text-[#5A6577]"
+                />
+                <input
+                  type="date"
+                  value={dateFilter}
+                  onChange={(e) => setDateFilter(e.target.value)}
+                  className="min-h-[44px] w-full rounded-[8px] border border-[#E2E6ED] bg-white pr-3 pl-10 text-sm text-[#17202E]"
+                />
+              </div>
+              <button
+                type="submit"
+                className="min-h-[44px] rounded-[8px] bg-[#1746A2] px-4 text-sm font-semibold text-white hover:bg-[#103578]"
+              >
+                Cari event
+              </button>
+            </form>
+          </div>
+        </section>
+      )}
+
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-8 sm:px-6">
         {/* Global Alerts */}
         {message && (
           <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 shadow-xs">
@@ -656,121 +789,200 @@ export default function App() {
         {/* EVENTS CATALOG */}
         {view === "events" && !selectedEvent && (
           <div className="space-y-6">
-            {/* Compact Hero + Search */}
-            <section className="rounded-2xl bg-gradient-to-r from-indigo-600 via-indigo-700 to-violet-700 p-6 text-white shadow-sm sm:p-8">
-              <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-                <div className="max-w-xl">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-indigo-50 backdrop-blur">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Platform Tiket Event & Workshop
-                  </span>
-                  <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-                    Temukan Workshop & Event Terbaik
-                  </h1>
-                  <p className="mt-1.5 text-sm text-indigo-100">
-                    Booking instan anti-overbooking, pembayaran Midtrans Sandbox, dan e-tiket PDF resmi.
-                  </p>
-                </div>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void fetchEvents(1, search, sort);
-                  }}
-                  className="flex flex-wrap gap-2"
-                >
-                  <div className="relative flex-1 sm:w-64">
-                    <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-slate-400" />
-                    <input
-                      placeholder="Cari judul atau lokasi..."
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      className="w-full rounded-lg bg-white py-2 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
-                    />
-                  </div>
-                  <select
-                    value={sort}
-                    onChange={(e) => {
-                      const nextSort = e.target.value as SortOption;
-                      setSort(nextSort);
-                      void fetchEvents(1, search, nextSort);
-                    }}
-                    className="rounded-lg bg-white px-3 py-2 text-sm font-medium text-slate-700 focus:outline-none"
-                  >
-                    <option value="starts_at_asc">Jadwal Terdekat</option>
-                    <option value="starts_at_desc">Jadwal Terjauh</option>
-                    <option value="created_at_desc">Terbaru</option>
-                  </select>
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-                  >
-                    Cari
-                  </button>
-                </form>
+            {/* Sticky Filter Bar */}
+            <div className="sticky top-16 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E6ED] bg-[#F6F7F9]/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+                {(
+                  [
+                    { label: "Semua", icon: Ticket },
+                    { label: "Musik", icon: Music },
+                    { label: "Olahraga", icon: Trophy },
+                    { label: "Workshop", icon: Presentation },
+                    { label: "Teater", icon: Drama },
+                  ] as const
+                ).map(({ label, icon: Icon }) => {
+                  const active = category === label;
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => {
+                        setCategory(label);
+                        const q = label === "Semua" ? search : label;
+                        void fetchEvents(1, q, sort);
+                      }}
+                      className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition ${
+                        active
+                          ? "bg-[#E8EEFA] text-[#1746A2]"
+                          : "border border-[#E2E6ED] bg-white text-[#5A6577] hover:border-[#1746A2] hover:text-[#17202E]"
+                      }`}
+                    >
+                      <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
               </div>
-            </section>
 
-            {/* Event Grid */}
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5A6577]">
+                  <SlidersHorizontal size={16} strokeWidth={1.75} aria-hidden="true" />
+                  Urutkan:
+                </span>
+                <select
+                  value={sort}
+                  onChange={(e) => {
+                    const nextSort = e.target.value as SortOption;
+                    setSort(nextSort);
+                    void fetchEvents(1, search, nextSort);
+                  }}
+                  className="min-h-[38px] rounded-[8px] border border-[#E2E6ED] bg-white px-3 text-xs font-semibold text-[#17202E]"
+                >
+                  <option value="starts_at_asc">Event terdekat</option>
+                  <option value="starts_at_desc">Jadwal terjauh</option>
+                  <option value="created_at_desc">Terbaru</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <h2 className="text-[20px] font-bold text-[#17202E] sm:text-[24px]">
+                Event terdekat
+              </h2>
+              <span className="text-[13px] font-medium text-[#5A6577]">
+                {pagination.total} event tersedia
+              </span>
+            </div>
+
+            {/* Event Grid States: Loading / Error / Empty / Data */}
             {loading ? (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {[1, 2, 3].map((n) => (
+              <div className="grid grid-cols-1 gap-5 min-[560px]:grid-cols-2 min-[860px]:grid-cols-3 min-[1100px]:grid-cols-4">
+                {[1, 2, 3, 4].map((n) => (
                   <div
                     key={n}
-                    className="h-52 animate-pulse rounded-2xl border border-slate-200 bg-white p-5"
-                  />
+                    className="h-72 animate-pulse rounded-[12px] border border-[#E2E6ED] bg-white"
+                  >
+                    <div className="aspect-video w-full rounded-t-[12px] bg-[#E2E6ED]" />
+                    <div className="space-y-3 p-4">
+                      <div className="h-4 w-3/4 rounded bg-[#E2E6ED]" />
+                      <div className="h-3 w-1/2 rounded bg-[#E2E6ED]" />
+                      <div className="h-3 w-2/3 rounded bg-[#E2E6ED]" />
+                    </div>
+                  </div>
                 ))}
               </div>
+            ) : error ? (
+              <div className="rounded-[12px] border border-[#E2E6ED] bg-white p-10 text-center">
+                <AlertCircle
+                  size={32}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="mx-auto text-[#B42318]"
+                />
+                <p className="mt-3 text-base font-bold text-[#17202E]">Event gagal dimuat.</p>
+                <button
+                  type="button"
+                  onClick={() => fetchEvents(pagination.page, search, sort)}
+                  className="mt-4 inline-flex min-h-[44px] items-center rounded-[8px] bg-[#1746A2] px-5 text-sm font-semibold text-white hover:bg-[#103578]"
+                >
+                  Coba lagi
+                </button>
+              </div>
             ) : events.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-                <Ticket className="mx-auto h-8 w-8 text-slate-400" />
-                <p className="mt-2 text-sm font-medium text-slate-700">
-                  Belum ada event yang cocok dengan pencarianmu.
+              <div className="rounded-[12px] border border-[#E2E6ED] bg-white p-10 text-center">
+                <Ticket
+                  size={32}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="mx-auto text-[#5A6577]"
+                />
+                <p className="mt-3 text-base font-bold text-[#17202E]">
+                  Belum ada event yang cocok. Coba ubah kota atau tanggal.
                 </p>
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="mt-4 inline-flex min-h-[44px] items-center rounded-[8px] border border-[#E2E6ED] bg-white px-5 text-sm font-semibold text-[#17202E] hover:border-[#1746A2]"
+                >
+                  Hapus filter
+                </button>
               </div>
             ) : (
               <>
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                  {events.map((ev) => (
-                    <article
-                      key={ev.id}
-                      className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
-                            <Calendar className="h-3 w-3" />
-                            {formatDate(ev.startsAt)}
-                          </span>
-                        </div>
-                        <h2 className="mt-3 text-lg font-bold text-slate-900 group-hover:text-indigo-600">
-                          {ev.title}
-                        </h2>
-                        <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                          <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                          <span>{ev.venue}</span>
-                        </p>
-                        <p className="mt-2.5 line-clamp-2 text-sm text-slate-600">
-                          {ev.description}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => openEvent(ev.id)}
-                        className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+                <div className="grid grid-cols-1 gap-5 min-[560px]:grid-cols-2 min-[860px]:grid-cols-3 min-[1100px]:grid-cols-4">
+                  {events.map((ev) => {
+                    const isFav = Boolean(favorites[ev.id]);
+                    return (
+                      <article
+                        key={ev.id}
+                        className="group relative flex flex-col overflow-hidden rounded-[12px] border border-[#E2E6ED] bg-white transition hover:border-[#1746A2]"
                       >
-                        <Ticket className="h-4 w-4" />
-                        <span>Pilih Tiket</span>
-                      </button>
-                    </article>
-                  ))}
+                        <button
+                          type="button"
+                          aria-label="Simpan favorit"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFavorite(ev.id);
+                          }}
+                          className="absolute top-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-[#17202E] hover:text-[#B42318]"
+                        >
+                          <Heart
+                            size={16}
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                            className={isFav ? "fill-[#B42318] text-[#B42318]" : ""}
+                          />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => openEvent(ev.id)}
+                          className="flex flex-1 flex-col text-left"
+                        >
+                          <div className="relative aspect-video w-full overflow-hidden bg-[#E2E6ED]">
+                            <img
+                              src="https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=800&q=80"
+                              alt={ev.title}
+                              className="h-full w-full object-cover"
+                            />
+                            <span className="absolute bottom-2.5 left-2.5 rounded-full bg-[#FFB000] px-2.5 py-0.5 text-[11px] font-bold text-[#17202E]">
+                              Tersedia
+                            </span>
+                          </div>
+
+                          <div className="flex flex-1 flex-col justify-between p-4">
+                            <div>
+                              <h3 className="line-clamp-2 text-[16px] leading-snug font-bold text-[#17202E] group-hover:text-[#1746A2]">
+                                {ev.title}
+                              </h3>
+                              <p className="mt-2.5 flex items-center gap-1.5 text-[13px] font-medium text-[#5A6577]">
+                                <CalendarDays size={16} strokeWidth={1.75} aria-hidden="true" />
+                                <span>{formatDate(ev.startsAt)}</span>
+                              </p>
+                              <p className="mt-1 flex items-center gap-1.5 text-[13px] font-medium text-[#5A6577]">
+                                <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
+                                <span className="truncate">{ev.venue}</span>
+                              </p>
+                            </div>
+
+                            <div className="mt-4 border-t border-[#E2E6ED] pt-3">
+                              <p className="text-[12px] font-medium text-[#5A6577]">Tiket &amp; jadwal</p>
+                              <p className="text-[18px] font-extrabold text-[#1746A2]">
+                                Lihat tiket
+                              </p>
+                            </div>
+                          </div>
+                        </button>
+                      </article>
+                    );
+                  })}
                 </div>
 
                 {/* Pagination */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#E2E6ED] bg-white px-4 py-3 text-sm text-[#5A6577]">
                   <span>
-                    Halaman <strong className="text-slate-900">{pagination.page}</strong> dari{" "}
-                    <strong className="text-slate-900">{pagination.totalPages}</strong> · Total{" "}
+                    Halaman <strong className="text-[#17202E]">{pagination.page}</strong> dari{" "}
+                    <strong className="text-[#17202E]">{pagination.totalPages}</strong> · Total{" "}
                     {pagination.total} event
                   </span>
                   <div className="flex gap-2">
@@ -778,7 +990,7 @@ export default function App() {
                       type="button"
                       disabled={pagination.page <= 1}
                       onClick={() => fetchEvents(pagination.page - 1, search, sort)}
-                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="min-h-[40px] rounded-[8px] border border-[#E2E6ED] bg-white px-3.5 font-semibold text-[#17202E] hover:border-[#1746A2] disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       Sebelumnya
                     </button>
@@ -786,7 +998,7 @@ export default function App() {
                       type="button"
                       disabled={pagination.page >= pagination.totalPages}
                       onClick={() => fetchEvents(pagination.page + 1, search, sort)}
-                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="min-h-[40px] rounded-[8px] border border-[#E2E6ED] bg-white px-3.5 font-semibold text-[#17202E] hover:border-[#1746A2] disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       Berikutnya
                     </button>
@@ -812,7 +1024,7 @@ export default function App() {
             <div className="grid gap-6 lg:grid-cols-3">
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-                  <Calendar className="h-3.5 w-3.5" />
+                  <CalendarDays className="h-3.5 w-3.5" />
                   {formatDate(selectedEvent.startsAt)} — {formatDate(selectedEvent.endsAt)}
                 </span>
                 <h1 className="mt-3 text-2xl font-bold text-slate-900">{selectedEvent.title}</h1>
@@ -1088,7 +1300,7 @@ export default function App() {
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                 <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <span>Event Dikelola</span>
-                  <Calendar className="h-4 w-4 text-violet-600" />
+                  <CalendarDays className="h-4 w-4 text-violet-600" />
                 </div>
                 <p className="mt-2 text-2xl font-bold text-slate-900">{managedEvents.length}</p>
               </div>
@@ -1328,6 +1540,20 @@ export default function App() {
           </div>
         )}
       </main>
+
+      <footer className="border-t border-[#E2E6ED] bg-white">
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-4 py-6 text-[13px] text-[#5A6577] sm:px-6">
+          <div className="flex items-center gap-2 font-semibold text-[#17202E]">
+            <Ticket size={16} strokeWidth={1.75} aria-hidden="true" className="text-[#1746A2]" />
+            <span>EventTiket</span>
+          </div>
+          <div className="flex flex-wrap gap-6">
+            <span>Bantuan</span>
+            <span>Syarat &amp; Ketentuan</span>
+            <span>Metode Pembayaran: QRIS, Virtual Account, E-Wallet (Midtrans)</span>
+          </div>
+        </div>
+      </footer>
 
       {toast && (
         <div className="fixed right-5 bottom-5 z-50 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-lg">

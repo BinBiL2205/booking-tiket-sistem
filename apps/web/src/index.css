@@ -1,1 +1,34 @@
 @import "tailwindcss";
+
+:root {
+  --primary: #1746A2;
+  --primary-hover: #103578;
+  --primary-soft: #E8EEFA;
+  --accent: #FFB000;
+  --ink: #17202E;
+  --muted: #5A6577;
+  --line: #E2E6ED;
+  --bg: #F6F7F9;
+  --surface: #FFFFFF;
+  --success: #157347;
+  --danger: #B42318;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-pill: 999px;
+  --shadow-float: 0 8px 24px rgba(23, 32, 46, 0.12);
+}
+
+body {
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  background-color: var(--bg);
+  color: var(--ink);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
