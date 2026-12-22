@@ -7,7 +7,7 @@ EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
 DO $$ BEGIN
-  CREATE TYPE event_status AS ENUM ('draft', 'published', 'cancelled');
+  CREATE TYPE event_status AS ENUM ('draft', 'published', 'cancelled', 'archived');
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
