@@ -1,4 +1,13 @@
-import { CircleUserRound, LayoutDashboard, LogIn, LogOut, Ticket } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleUserRound,
+  LayoutDashboard,
+  LogIn,
+  LogOut,
+  Settings,
+  Ticket,
+} from "lucide-react";
 import { useApp, type AppView } from "../context/AppContext.tsx";
 import { Button } from "./ui/Button.tsx";
 
@@ -8,9 +17,19 @@ interface NavbarProps {
   onGoEvents: () => void;
   onGoBookings: () => void;
   onGoDashboard: () => void;
+  onOpenSettings: () => void;
+  onBack?: () => void;
+  onForward?: () => void;
 }
 
-export function Navbar({ onGoEvents, onGoBookings, onGoDashboard }: NavbarProps) {
+export function Navbar({
+  onGoEvents,
+  onGoBookings,
+  onGoDashboard,
+  onOpenSettings,
+  onBack,
+  onForward,
+}: NavbarProps) {
   const { view, user, canManage, setView, logout } = useApp();
   return (
     <header className="sticky top-0 z-30 border-b border-[#E2E6ED] bg-white">
@@ -72,6 +91,15 @@ export function Navbar({ onGoEvents, onGoBookings, onGoDashboard }: NavbarProps)
                 <CircleUserRound size={16} strokeWidth={1.75} aria-hidden="true" />
                 {user.fullName}
               </span>
+              <Button
+                variant="secondary"
+                onClick={onOpenSettings}
+                aria-label="Pengaturan Akun"
+                title="Pengaturan Akun"
+              >
+                <Settings size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span className="hidden sm:inline">Pengaturan</span>
+              </Button>
               <Button variant="secondary" onClick={logout}>
                 <LogOut size={16} strokeWidth={1.75} aria-hidden="true" />
                 <span>Keluar</span>
@@ -83,6 +111,30 @@ export function Navbar({ onGoEvents, onGoBookings, onGoDashboard }: NavbarProps)
               <span>Masuk</span>
             </Button>
           )}
+        </div>
+      </div>
+
+      {/* Sub-bar Back & Forward tepat di bawah logo dan tombol Keluar */}
+      <div className="border-t border-[#F0F2F6] bg-[#FAFBFD]">
+        <div className="mx-auto flex h-9 max-w-[1200px] items-center gap-1.5 px-4 sm:px-6">
+          <button
+            type="button"
+            onClick={onBack ?? (() => window.history.back())}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#5A6577] transition hover:bg-[#E8EEFA] hover:text-[#1746A2]"
+            title="Halaman sebelumnya"
+          >
+            <ChevronLeft size={14} strokeWidth={2} aria-hidden="true" />
+            <span>Kembali</span>
+          </button>
+          <button
+            type="button"
+            onClick={onForward ?? (() => window.history.forward())}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#5A6577] transition hover:bg-[#E8EEFA] hover:text-[#1746A2]"
+            title="Halaman berikutnya"
+          >
+            <span>Maju</span>
+            <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
+          </button>
         </div>
       </div>
     </header>

@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, Ticket } from "lucide-react";
+import { AlertCircle, CheckCircle2, Ticket, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   api,
@@ -9,6 +9,7 @@ import {
   type ManagedEventItem,
   type PaginationMeta,
 } from "./api/client.ts";
+import { AccountSettingsModal } from "./components/AccountSettingsModal.tsx";
 import { Navbar } from "./components/Navbar.tsx";
 import { useApp } from "./context/AppContext.tsx";
 import { AuthPage } from "./pages/AuthPage.tsx";
@@ -88,6 +89,7 @@ export default function App() {
     null,
   );
   const [loading, setLoading] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [fullName, setFullName] = useState("");
@@ -647,6 +649,7 @@ export default function App() {
         }}
         onGoBookings={loadBookings}
         onGoDashboard={loadDashboard}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
 
       {view === "events" && !selectedEvent && (
@@ -677,20 +680,6 @@ export default function App() {
       )}
 
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-8 sm:px-6">
-        {/* Global Alerts */}
-        {message && (
-          <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 shadow-xs">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-            <span>{message}</span>
-          </div>
-        )}
-        {error && (
-          <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 shadow-xs">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-            <span>{error}</span>
-          </div>
-        )}
-
         {/* AUTH VIEW */}
         {view === "auth" && (
           <AuthPage
@@ -824,10 +813,58 @@ export default function App() {
         </div>
       </footer>
 
-      {toast && (
-        <div className="fixed right-5 bottom-5 z-50 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-lg">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-          <span>{toast}</span>
+      {user && (
+        <AccountSettingsModal
+          open={settingsOpen}
+          user={user}
+          onClose={() => setSettingsOpen(false)}
+          onGoDashboard={loadDashboard}
+          onSuccess={(msg) => setMessage(msg)}
+          onError={(msg) => setError(msg)}
+        />
+      )}
+
+      {/* Notifikasi Sukses / Error / Toast di tengah layar */}
+      {(error || message || toast) && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[1px]"
+          onClick={() => {
+            setError(null);
+            setMessage(null);
+          }}
+        >
+          <div
+            className={`flex w-full max-w-md items-start gap-3 rounded-2xl border px-5 py-4 text-sm font-medium shadow-2xl ${
+              error
+                ? "border-rose-200 bg-white text-rose-800"
+                : message
+                  ? "border-emerald-200 bg-white text-emerald-800"
+                  : "border-slate-700 bg-slate-900 text-white"
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {error ? (
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+            ) : message ? (
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+            ) : (
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+            )}
+            <span className="flex-1 leading-relaxed">
+              {error ?? message ?? toast}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setMessage(null);
+              }}
+              aria-label="Tutup notifikasi"
+              className="rounded-lg p-1 opacity-70 transition hover:opacity-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       )}
     </div>

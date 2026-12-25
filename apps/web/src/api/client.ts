@@ -47,6 +47,32 @@ export interface BookingItem {
   createdAt: string;
 }
 
+function toFriendlyErrorMessage(raw: string | undefined, status: number): string {
+  const lower = (raw ?? "").toLowerCase();
+  if (lower.includes("invalid email or password") || lower.includes("invalid credentials")) {
+    return "Email atau kata sandi yang Anda masukkan salah. Silakan periksa kembali.";
+  }
+  if (lower.includes("already exists") || lower.includes("duplicate")) {
+    return "Email ini sudah terdaftar. Silakan gunakan email lain atau langsung masuk.";
+  }
+  if (lower.includes("insufficient") || lower.includes("quota") || lower.includes("sold out")) {
+    return "Maaf, kuota tiket tidak mencukupi atau sudah habis.";
+  }
+  if (lower.includes("unauthorized") || status === 401) {
+    return "Sesi Anda telah berakhir atau Anda belum masuk. Silakan login kembali.";
+  }
+  if (lower.includes("forbidden") || status === 403) {
+    return "Maaf, Anda tidak memiliki akses untuk melakukan tindakan ini.";
+  }
+  if (status === 404 || lower.includes("not found")) {
+    return "Data yang Anda cari tidak ditemukan.";
+  }
+  if (status >= 500) {
+    return "Terjadi gangguan pada server. Silakan coba beberapa saat lagi.";
+  }
+  return raw ?? `Terjadi kesalahan (${status}). Silakan coba lagi.`;
+}
+
 async function request<T>(path: string, options: RequestInit = {}, token?: string | null): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -55,14 +81,19 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error("Tidak dapat terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.");
+  }
 
   if (!res.ok) {
     const errBody = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(errBody.error ?? `Request gagal (${res.status})`);
+    throw new Error(toFriendlyErrorMessage(errBody.error, res.status));
   }
 
   return res.json() as Promise<T>;
