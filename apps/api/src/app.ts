@@ -6,6 +6,7 @@ import { authRouter } from "./modules/auth/auth.routes.js";
 import { bookingsRouter } from "./modules/bookings/bookings.routes.js";
 import { eventsRouter } from "./modules/events/events.routes.js";
 import { paymentsRouter } from "./modules/payments/payments.routes.js";
+import { roleRequestsRouter } from "./modules/role-requests/role-requests.routes.js";
 
 export const app = express();
 
@@ -56,6 +57,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/events", eventsRouter);
 app.use("/api/bookings", bookingsRouter);
 app.use("/api/payments", paymentsRouter);
+app.use("/api/role-requests", roleRequestsRouter);
 
 app.use((_req: Request, res: Response) => {
   res.status(404).json({

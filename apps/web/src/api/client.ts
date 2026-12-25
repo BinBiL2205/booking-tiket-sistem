@@ -111,6 +111,22 @@ export interface AttendeeItem {
   createdAt: string;
 }
 
+export interface RoleUpgradeRequestItem {
+  id: string;
+  userId: string;
+  fullName?: string;
+  email?: string;
+  requestedRole: "organizer";
+  organizationName: string;
+  reason: string;
+  status: "pending" | "approved" | "rejected";
+  adminNote: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface PaginationMeta {
   page: number;
   limit: number;
@@ -212,4 +228,24 @@ export const api = {
     ),
   listEventAttendees: (token: string, eventId: string) =>
     request<{ attendees: AttendeeItem[] }>(`/api/events/${eventId}/attendees`, {}, token),
+  createRoleRequest: (token: string, body: { organizationName: string; reason: string }) =>
+    request<{ request: RoleUpgradeRequestItem }>(
+      "/api/role-requests",
+      { method: "POST", body: JSON.stringify(body) },
+      token,
+    ),
+  getMyRoleRequest: (token: string) =>
+    request<{ request: RoleUpgradeRequestItem | null }>("/api/role-requests/me", {}, token),
+  listRoleRequests: (token: string) =>
+    request<{ requests: RoleUpgradeRequestItem[] }>("/api/role-requests", {}, token),
+  reviewRoleRequest: (
+    token: string,
+    requestId: string,
+    body: { status: "approved" | "rejected"; adminNote?: string },
+  ) =>
+    request<{ request: RoleUpgradeRequestItem }>(
+      `/api/role-requests/${requestId}/review`,
+      { method: "PATCH", body: JSON.stringify(body) },
+      token,
+    ),
 };

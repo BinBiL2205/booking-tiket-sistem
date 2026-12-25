@@ -1,6 +1,6 @@
-import { CalendarDays, Ticket, Trash2, TrendingUp, Users } from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock, Ticket, Trash2, TrendingUp, UserCheck, Users, XCircle } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import type { AttendeeItem, ManagedEventItem, User } from "../api/client.ts";
+import type { AttendeeItem, ManagedEventItem, RoleUpgradeRequestItem, User } from "../api/client.ts";
 import { formatRupiah, statusBadgeClass } from "../utils/formatters.ts";
 
 interface DashboardPageProps {
@@ -38,6 +38,11 @@ interface DashboardPageProps {
     nextStatus: "draft" | "published" | "cancelled" | "archived",
   ) => Promise<void>;
   handleDeleteEvent: (ev: ManagedEventItem) => Promise<void>;
+  roleRequests?: RoleUpgradeRequestItem[];
+  handleReviewRoleRequest?: (
+    requestId: string,
+    status: "approved" | "rejected",
+  ) => Promise<void>;
 }
 
 export function DashboardPage({
@@ -72,6 +77,8 @@ export function DashboardPage({
   handleViewAttendees,
   handleChangeStatus,
   handleDeleteEvent,
+  roleRequests = [],
+  handleReviewRoleRequest,
 }: DashboardPageProps) {
   const [evBannerUrl, setEvBannerUrl] = useState("");
   const [toastError, setToastError] = useState<string | null>(null);
@@ -435,6 +442,109 @@ export function DashboardPage({
                         >
                           {a.status}
                         </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ADMIN: Pengajuan Role Organizer */}
+      {user?.role === "admin" && (
+        <div className="mt-8 rounded-2xl border border-[#E2E6ED] bg-white p-6 shadow-sm">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <UserCheck className="h-5 w-5 text-[#1746A2]" />
+              <h3 className="text-lg font-bold text-[#17202E]">
+                Pengajuan Menjadi Organizer
+              </h3>
+              {roleRequests.filter((r) => r.status === "pending").length > 0 && (
+                <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                  {roleRequests.filter((r) => r.status === "pending").length} menunggu
+                </span>
+              )}
+            </div>
+          </div>
+
+          {roleRequests.length === 0 ? (
+            <p className="text-sm text-[#5A6577]">
+              Belum ada pengajuan role organizer dari attendee.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#E2E6ED] text-xs font-semibold uppercase text-[#5A6577]">
+                    <th className="py-2.5 pr-3">Pemohon</th>
+                    <th className="py-2.5 pr-3">Organisasi</th>
+                    <th className="py-2.5 pr-3">Alasan</th>
+                    <th className="py-2.5 pr-3">Status</th>
+                    <th className="py-2.5 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F0F2F6]">
+                  {roleRequests.map((reqItem) => (
+                    <tr key={reqItem.id} className="align-top">
+                      <td className="py-3 pr-3">
+                        <div className="font-semibold text-[#17202E]">
+                          {reqItem.fullName ?? "-"}
+                        </div>
+                        <div className="text-xs text-[#5A6577]">
+                          {reqItem.email ?? "-"}
+                        </div>
+                      </td>
+                      <td className="py-3 pr-3 font-medium text-[#17202E]">
+                        {reqItem.organizationName}
+                      </td>
+                      <td className="max-w-xs py-3 pr-3 text-xs leading-relaxed text-[#5A6577]">
+                        {reqItem.reason}
+                      </td>
+                      <td className="py-3 pr-3">
+                        {reqItem.status === "pending" ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                            <Clock className="h-3 w-3" />
+                            Menunggu
+                          </span>
+                        ) : reqItem.status === "approved" ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Disetujui
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800">
+                            <XCircle className="h-3 w-3" />
+                            Ditolak
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 text-right">
+                        {reqItem.status === "pending" && handleReviewRoleRequest ? (
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleReviewRoleRequest(reqItem.id, "approved")
+                              }
+                              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
+                            >
+                              Setujui
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleReviewRoleRequest(reqItem.id, "rejected")
+                              }
+                              className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+                            >
+                              Tolak
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[#5A6577]">Selesai</span>
+                        )}
                       </td>
                     </tr>
                   ))}

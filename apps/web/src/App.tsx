@@ -8,6 +8,7 @@ import {
   type EventItem,
   type ManagedEventItem,
   type PaginationMeta,
+  type RoleUpgradeRequestItem,
 } from "./api/client.ts";
 import { AccountSettingsModal } from "./components/AccountSettingsModal.tsx";
 import { Navbar } from "./components/Navbar.tsx";
@@ -90,6 +91,7 @@ export default function App() {
   );
   const [loading, setLoading] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [roleRequests, setRoleRequests] = useState<RoleUpgradeRequestItem[]>([]);
 
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [fullName, setFullName] = useState("");
@@ -243,6 +245,14 @@ export default function App() {
       const res = await api.listManagedEvents(token);
       setManagedEvents(res.events);
       setTicketEventId((prev) => prev || res.events[0]?.id || "");
+      if (user?.role === "admin") {
+        try {
+          const reqRes = await api.listRoleRequests(token);
+          setRoleRequests(reqRes.requests);
+        } catch {
+          setRoleRequests([]);
+        }
+      }
       setView("dashboard");
     } catch (err) {
       setError(
@@ -606,6 +616,29 @@ export default function App() {
     }
   }
 
+  async function handleReviewRoleRequest(
+    requestId: string,
+    status: "approved" | "rejected",
+  ) {
+    if (!token) return;
+    setError(null);
+    setMessage(null);
+    try {
+      await api.reviewRoleRequest(token, requestId, { status });
+      const reqRes = await api.listRoleRequests(token);
+      setRoleRequests(reqRes.requests);
+      setMessage(
+        status === "approved"
+          ? "Pengajuan disetujui! Role user telah diperbarui menjadi Organizer."
+          : "Pengajuan telah ditolak.",
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Gagal memproses pengajuan role",
+      );
+    }
+  }
+
   function handleLogout() {
     localStorage.removeItem("token");
     setToken(null);
@@ -788,6 +821,8 @@ export default function App() {
             handleViewAttendees={handleViewAttendees}
             handleChangeStatus={handleChangeStatus}
             handleDeleteEvent={handleDeleteEvent}
+            roleRequests={roleRequests}
+            handleReviewRoleRequest={handleReviewRoleRequest}
           />
         )}
       </main>
@@ -813,9 +848,10 @@ export default function App() {
         </div>
       </footer>
 
-      {user && (
+      {user && token && (
         <AccountSettingsModal
           open={settingsOpen}
+          token={token}
           user={user}
           onClose={() => setSettingsOpen(false)}
           onGoDashboard={loadDashboard}

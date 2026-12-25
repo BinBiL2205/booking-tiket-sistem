@@ -1,18 +1,11 @@
-import { CheckCircle2, Clock, LayoutDashboard, Send, ShieldCheck, X } from "lucide-react";
+import { CheckCircle2, Clock, LayoutDashboard, Send, ShieldCheck, X, XCircle } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import type { User } from "../api/client.ts";
+import { api, type RoleUpgradeRequestItem, type User } from "../api/client.ts";
 import { Button } from "./ui/Button.tsx";
-
-interface RoleUpgradeRequest {
-  requestedRole: "organizer";
-  organizationName: string;
-  reason: string;
-  submittedAt: string;
-  status: "pending";
-}
 
 interface AccountSettingsModalProps {
   open: boolean;
+  token: string;
   user: User;
   onClose: () => void;
   onGoDashboard: () => void;
@@ -28,61 +21,70 @@ const ROLE_LABEL: Record<User["role"], string> = {
 
 export function AccountSettingsModal({
   open,
+  token,
   user,
   onClose,
   onGoDashboard,
   onSuccess,
   onError,
 }: AccountSettingsModalProps) {
-  const storageKey = `roleUpgradeRequest:${user.id}`;
   const [organizationName, setOrganizationName] = useState("");
   const [reason, setReason] = useState("");
-  const [existingRequest, setExistingRequest] = useState<RoleUpgradeRequest | null>(null);
+  const [existingRequest, setExistingRequest] = useState<RoleUpgradeRequestItem | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        setExistingRequest(JSON.parse(saved) as RoleUpgradeRequest);
-      } else {
-        setExistingRequest(null);
-      }
-    } catch {
-      setExistingRequest(null);
-    }
-  }, [open, storageKey]);
+    if (!open || user.role !== "attendee") return;
+    let active = true;
+    setLoading(true);
+    api
+      .getMyRoleRequest(token)
+      .then((res) => {
+        if (active) setExistingRequest(res.request);
+      })
+      .catch(() => {
+        if (active) setExistingRequest(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, token, user.role]);
 
   if (!open) return null;
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!organizationName.trim() || !reason.trim()) {
-      onError("Mohon lengkapi nama organisasi dan alasan pengajuan.");
+    if (!organizationName.trim() || reason.trim().length < 10) {
+      onError("Nama organisasi wajib diisi dan alasan minimal 10 karakter.");
       return;
     }
 
-    const payload: RoleUpgradeRequest = {
-      requestedRole: "organizer",
-      organizationName: organizationName.trim(),
-      reason: reason.trim(),
-      submittedAt: new Date().toISOString(),
-      status: "pending",
-    };
-
+    setSubmitting(true);
     try {
-      localStorage.setItem(storageKey, JSON.stringify(payload));
-      setExistingRequest(payload);
+      const res = await api.createRoleRequest(token, {
+        organizationName: organizationName.trim(),
+        reason: reason.trim(),
+      });
+      setExistingRequest(res.request);
       setOrganizationName("");
       setReason("");
       onSuccess(
-        "Pengajuan menjadi Organizer berhasil dikirim! Menunggu persetujuan Admin.",
+        "Pengajuan menjadi Organizer berhasil dikirim! Admin akan meninjau pengajuan Anda.",
       );
       onClose();
-    } catch {
-      onError("Gagal menyimpan pengajuan. Silakan coba lagi.");
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Gagal mengirim pengajuan.");
+    } finally {
+      setSubmitting(false);
     }
   }
+
+  const showForm =
+    !loading && (!existingRequest || existingRequest.status === "rejected");
 
   return (
     <div
@@ -120,69 +122,104 @@ export function AccountSettingsModal({
         </div>
 
         {user.role === "attendee" ? (
-          existingRequest ? (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-              <div className="mb-1 flex items-center gap-2 font-semibold">
-                <Clock className="h-4 w-4 text-amber-600" />
-                <span>Pengajuan Sedang Ditinjau</span>
+          <div className="space-y-4">
+            {loading && (
+              <p className="text-xs text-[#5A6577]">Memuat status pengajuan...</p>
+            )}
+
+            {!loading && existingRequest?.status === "pending" && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                <div className="mb-1 flex items-center gap-2 font-semibold">
+                  <Clock className="h-4 w-4 text-amber-600" />
+                  <span>Pengajuan Sedang Ditinjau</span>
+                </div>
+                <p className="text-xs leading-relaxed text-amber-800">
+                  Pengajuan menjadi <strong>Organizer</strong> untuk{" "}
+                  <strong>{existingRequest.organizationName}</strong> sudah dikirim dan
+                  menunggu persetujuan Admin.
+                </p>
+                <div className="mt-2 rounded-lg bg-white/70 px-3 py-2 text-xs text-amber-900">
+                  Alasan: {existingRequest.reason}
+                </div>
               </div>
-              <p className="text-xs leading-relaxed text-amber-800">
-                Pengajuan menjadi <strong>Organizer</strong> untuk{" "}
-                <strong>{existingRequest.organizationName}</strong> sudah dikirim dan
-                menunggu persetujuan Admin.
-              </p>
-              <div className="mt-2 rounded-lg bg-white/70 px-3 py-2 text-xs text-amber-900">
-                Alasan: {existingRequest.reason}
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-3.5">
-              <div>
-                <h3 className="text-sm font-semibold text-[#17202E]">
-                  Ajukan Menjadi Organizer
-                </h3>
-                <p className="mt-0.5 text-xs text-[#5A6577]">
-                  Ingin membuat dan mengelola event sendiri? Kirim pengajuan untuk
-                  ditinjau oleh Admin.
+            )}
+
+            {!loading && existingRequest?.status === "approved" && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+                <div className="mb-1 flex items-center gap-2 font-semibold">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  <span>Pengajuan Disetujui!</span>
+                </div>
+                <p className="text-xs leading-relaxed text-emerald-800">
+                  Akun Anda telah disetujui menjadi <strong>Organizer</strong>. Silakan{" "}
+                  <strong>keluar lalu masuk kembali</strong> agar menu Dashboard muncul.
                 </p>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#17202E]">
-                  Nama Organisasi / Komunitas
-                </label>
-                <input
-                  type="text"
-                  value={organizationName}
-                  onChange={(e) => setOrganizationName(e.target.value)}
-                  placeholder="Contoh: Komunitas Musik Senja"
-                  className="w-full rounded-lg border border-[#D4DAE4] px-3 py-2 text-sm text-[#17202E] focus:border-[#1746A2] focus:outline-none focus:ring-2 focus:ring-[#1746A2]/15"
-                  required
-                />
+            )}
+
+            {!loading && existingRequest?.status === "rejected" && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
+                <div className="mb-1 flex items-center gap-2 font-semibold">
+                  <XCircle className="h-4 w-4 text-rose-600" />
+                  <span>Pengajuan Sebelumnya Ditolak</span>
+                </div>
+                <p className="text-xs leading-relaxed text-rose-800">
+                  {existingRequest.adminNote
+                    ? `Catatan Admin: ${existingRequest.adminNote}`
+                    : "Silakan perbarui informasi pengajuan Anda dan ajukan kembali."}
+                </p>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#17202E]">
-                  Alasan Pengajuan
-                </label>
-                <textarea
-                  rows={3}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Ceritakan singkat event yang ingin Anda selenggarakan..."
-                  className="w-full rounded-lg border border-[#D4DAE4] px-3 py-2 text-sm text-[#17202E] focus:border-[#1746A2] focus:outline-none focus:ring-2 focus:ring-[#1746A2]/15"
-                  required
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-1">
-                <Button variant="secondary" type="button" onClick={onClose}>
-                  Batal
-                </Button>
-                <Button variant="primary" type="submit">
-                  <Send className="h-4 w-4" />
-                  <span>Kirim Pengajuan</span>
-                </Button>
-              </div>
-            </form>
-          )
+            )}
+
+            {showForm && (
+              <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#17202E]">
+                    Ajukan Menjadi Organizer
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[#5A6577]">
+                    Ingin membuat dan mengelola event sendiri? Kirim pengajuan untuk
+                    ditinjau oleh Admin.
+                  </p>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#17202E]">
+                    Nama Organisasi / Komunitas
+                  </label>
+                  <input
+                    type="text"
+                    value={organizationName}
+                    onChange={(e) => setOrganizationName(e.target.value)}
+                    placeholder="Contoh: Komunitas Musik Senja"
+                    className="w-full rounded-lg border border-[#D4DAE4] px-3 py-2 text-sm text-[#17202E] focus:border-[#1746A2] focus:outline-none focus:ring-2 focus:ring-[#1746A2]/15"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#17202E]">
+                    Alasan Pengajuan (min. 10 karakter)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="Ceritakan singkat event yang ingin Anda selenggarakan..."
+                    className="w-full rounded-lg border border-[#D4DAE4] px-3 py-2 text-sm text-[#17202E] focus:border-[#1746A2] focus:outline-none focus:ring-2 focus:ring-[#1746A2]/15"
+                    required
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button variant="secondary" type="button" onClick={onClose}>
+                    Batal
+                  </Button>
+                  <Button variant="primary" type="submit" disabled={submitting}>
+                    <Send className="h-4 w-4" />
+                    <span>{submitting ? "Mengirim..." : "Kirim Pengajuan"}</span>
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
         ) : (
           <div className="space-y-4">
             <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
